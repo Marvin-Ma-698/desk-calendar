@@ -523,6 +523,7 @@ enum English {
     （根据这些邮件：%1） ⇒ ␣(based on these emails: %1)
     ； ⇒ ;␣
     “%1”已经是这样了。 ⇒ “%1” is already like this.
+    “%1”已经标成公共假期了。 ⇒ “%1” is already marked as a public holiday.
     这是重复的日程，只改这一次 ⇒ This is a repeating event, so change only this one
     这条在只读的日历里，改不了 ⇒ This is in a read-only calendar, so it can't be changed
     这是重复的日程，只删这一次 ⇒ This is a repeating event, so delete only this one

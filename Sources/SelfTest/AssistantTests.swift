@@ -18,6 +18,13 @@ func drawn(_ rows: [(String, CGFloat)], width: Int = 900, dark: Bool = false) ->
     return r.representation(using: .png, properties: [:])!
 }
 private func short(_ d: Date?) -> String { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MM-dd HH:mm"; return d.map(f.string) ?? "-" }
+/// 问联网模型的一次，和它的回答
+private func asked() -> AssistantJob {
+    var c = AssistantConfig(); c.provider = "custom"; c.base = "http://127.0.0.1:1/v1"; c.model = "m"
+    return AssistantJob(config: c, key: "secret-key", text: "x", schedule: plans(), now: d("2026-12-24 14:00"))
+}
+private let good = ##"{"reply":"加上了","actions":[{"type":"add","event":null,"title":"坐飞机去东京","start":"2027-01-02T09:00","end":"2027-01-02T12:10","all_day":false,"zone":"Asia/Taipei","location":"TPE","notes":"XX1234"},{"type":"change","event":3,"title":null,"start":"2026-12-28T11:00","end":"2026-12-28T12:00","all_day":false},{"type":"delete","event":"#5"},{"type":"delete","event":99},{"type":"add","title":"没有日期","start":null}],"show":[4,77]}"##
+private func notice() -> Data { drawn([("组会通知", 52), ("12月28日 14:00 三楼会议室", 34)]) }
 /// 一句话看懂一条回答
 func told(_ a: AssistantAnswer) -> String {
     let l = a.actions.map { x -> String in
@@ -58,16 +65,20 @@ func assistantTests() async {
     let which = "是哪一天？比如“3月5日”“明天下午三点”。” "
     says("帮我安排个时间写论文", "““写论文”" + which); says("写论文", "““写论文”" + which); says("入职示例公司", "““入职示例公司”" + which); says("今天好累", "“?” "); says("开心", "“?” ")
     says("明年6/14入职示例公司", "add 入职示例公司 06-14"); says("每周三下午3点组会", "add 组会 12-30 15:00 *week"); says("明天三点开会，带上电脑", "add 开会 12-25 15:00 /带上电脑")
+    // 冒号后面写着 1/5 的；“添加”“是”不算名字；问句
+    for (t, w) in [("旅行：1/5到1/8", "旅行 01-05~01-08"), ("时间：1/5下午3点 组会", "组会 01-05 15:00"), ("体检：1/5", "体检 01-05"), ("报名截止：1/8", "截止：报名 01-08"), ("考试：1/12 10:30", "考试 01-12 10:30"), ("添加明天三点开会", "开会 12-25 15:00"), ("添加剂采购 1/8", "添加剂采购 01-08"), ("1月20日是示例公司周年庆", "示例公司周年庆 01-20")] { says(t, "add " + w) }
+    says("28号是不是有组会", "“12月28日（周一）：”  show[3]")
     says("28号", "“12月28日（周一）要做什么？”  show[3, 4]"); says("明天下午三点", "“12月25日（周五）15:00要做什么？”  show[1, 2]")
     // 接着刚加的那条说
     var fresh = list; let s = d("2026-12-26 15:00"); fresh.append(Chat.Entry(id: 9, title: "喝咖啡", start: s, end: s.addingTimeInterval(3600), allDay: false, fresh: true))
-    says("不对，是后天下午五点", "change#9 · 12-26 17:00~12-26 18:00", fresh); says("改到周日", "change#9 · 12-27 15:00~12-27 16:00", fresh); says("删掉吧", "delete#9 · -", fresh)
+    says("不对，是后天下午五点", "change#9 · 12-26 17:00~12-26 18:00", fresh); says("改到周日", "change#9 · 12-27 15:00~12-27 16:00", fresh); says("删掉吧", "delete#9 · -", fresh); says("改名叫下午茶", "change#9 下午茶 -", fresh)
 
     // 先说做什么，再说时间；贴进来的一大段字；只有日期的图
     func then(_ first: String, _ second: String, _ w: String) {
         var j = AssistantJob(config: AssistantConfig(), key: nil, text: first, schedule: list, now: at); let a = LocalChat(j).byRules(first); j.turns = [.init(mine: true, text: first), .init(mine: false, text: a?.reply ?? "嗯")]
         let g = LocalChat(j).byRules(second).map(told); check(g == w, "assistant: \(first) / \(second)", g as Any)
     }
+    holidayTalk()
     then("帮我安排个时间写论文", "周六上午10点", "add 写论文 12-26 10:00"); then("入职示例公司", "明年6/14", "add 入职示例公司 06-14"); then("入职示例公司", "是2027/6/14", "add 入职示例公司 06-14")
     then("明年6/14", "入职示例公司", "add 入职示例公司 06-14"); then("6月14日", "体检，下午三点", "add 体检 06-14 15:00"); then("6月14日", "1月8日看牙", "add 看牙 01-08"); then("6月14日", "谢谢", "“不客气。” "); then("你好", "周六", "“12月26日（周六）要做什么？” ")
     // 订阅：登录了没有、是哪种账号；没登录时打开官方工具自己的登录
@@ -108,12 +119,9 @@ func assistantTests() async {
     simple(["示例大酒店", "入住 12月28日 周一 15:00后  离店 12月30日 周三 12:00前"], "示例大酒店", "add 住示例大酒店 12-28~12-30")
     simple(["1月12日  10:30-12:00  高等数学", "1月14日  13:00-14:30  大学物理"], "期末考试", "add 高等数学 01-12 10:30~01-12 12:00 | add 大学物理 01-14 13:00~01-14 14:30")
     simple(["您的包裹已到店，请于12月26日 20:00前取件"], "", "add 取快递 12-26 20:00~12-26 21:00")
-    let idle = await LocalChat(AssistantJob(config: AssistantConfig(), key: nil, text: "", pictures: Pictures.prepare(drawn([("14:05", 26), ("今天天气真好", 40)])), now: at)).answer(); check(idle.actions.isEmpty && idle.reply.contains("没有找到日期"), "a picture without a date", told(idle))
 
     // 模型的回答：带围栏的、带思考的、编号对不上的、时间不对的
-    var c = AssistantConfig(); c.provider = "custom"; c.base = "http://127.0.0.1:1/v1"; c.model = "m"
-    let j = AssistantJob(config: c, key: "secret-key", text: "x", schedule: list, now: at), cloud = CloudChat(j)
-    let good = ##"{"reply":"加上了","actions":[{"type":"add","event":null,"title":"坐飞机去东京","start":"2027-01-02T09:00","end":"2027-01-02T12:10","all_day":false,"zone":"Asia/Taipei","location":"TPE","notes":"XX1234"},{"type":"change","event":3,"title":null,"start":"2026-12-28T11:00","end":"2026-12-28T12:00","all_day":false},{"type":"delete","event":"#5"},{"type":"delete","event":99},{"type":"add","title":"没有日期","start":null}],"show":[4,77]}"##
+    let cloud = CloudChat(asked())
     let a = cloud.parse("<think>{想一想}</think>\n```json\n" + good + "\n```")
     var there = DateFormatter(); there = { $0.timeZone = TimeZone(identifier: "Asia/Taipei"); $0.dateFormat = "yyyy-MM-dd HH:mm"; return $0 }(there)
     check(a.reply == "加上了" && a.actions.map(\.kind) == [.add, .change, .delete] && a.actions[0].start == there.date(from: "2027-01-02 09:00") && a.actions[0].notes == "XX1234" && a.actions[1].event == 3 && a.actions[2].event == 5 && a.show == [4], "a model's answer is checked", told(a))
@@ -122,9 +130,12 @@ func assistantTests() async {
     check(days.actions[0].allDay == true && days.actions[0].end == d("2027-01-08 00:00") && days.actions[1].start == d("2027-01-05 10:30") && days.actions[1].allDay == false, "whole days and other ways to write a time", told(days))
     check(cloud.parse("你好，有什么可以帮你？").reply == "你好，有什么可以帮你？" && cloud.parse(#"{"reply":"","actions":[{"type":"delete","event":99}]}"#).reply.contains("对不上"), "plain words, and an unknown event")
     let p = cloud.prompt(nil)
-    check(p.contains("#4 2026-12-28 18:10–20:40 坐飞机去首尔") && p.contains("#7 2027-01-01 all day 元旦 (read-only)") && p.contains("2026-12-25 Fri") && !p.contains("secret-key"), "what the model is told", p.prefix(700))
+    check(p.contains("#4 2026-12-28 18:10–20:40 坐飞机去首尔") && p.contains("#7 2027-01-01 all day 元旦 (public holiday) (read-only)") && p.contains("2026-12-25 Fri") && !p.contains("secret-key"), "what the model is told", p.prefix(700))
+}
 
-    // 假的服务器
+/// 联网的模型：假的服务器
+func answerTests() async {
+    let j = asked(), cloud = CloudChat(j); var c = j.config
     func answer(_ status: Int, _ o: [String: Any], _ more: String = "") -> Data { let b = try! JSONSerialization.data(withJSONObject: o); return Data("HTTP/1.1 \(status) X\r\nContent-Type: application/json\r\n\(more)Content-Length: \(b.count)\r\nConnection: close\r\n\r\n".utf8) + b }
     func whole(_ s: String) -> Bool { guard let r = s.range(of: "\r\n\r\n") else { return false }; guard let m = s.range(of: "(?i)content-length: \\d+", options: .regularExpression), let n = Int(s[m].split(separator: " ")[1]) else { return true }; return s[r.upperBound...].utf8.count >= n }
     func said(_ t: String) -> [String: Any] { ["choices": [["message": ["role": "assistant", "content": t]]]] }
@@ -132,7 +143,7 @@ func assistantTests() async {
         var k = j; k.config.base = "http://127.0.0.1:\(f.l.port!.rawValue)/v1"; change(&k)
         do { return (try await k.answer(), "") } catch { return (nil, error.localizedDescription) }
     }
-    let shot = drawn([("组会通知", 52), ("12月28日 14:00 三楼会议室", 34)])
+    let shot = notice()
     let full = await Fake(greet: nil) { s in whole(s) ? answer(200, said(good)) : nil }
     let r1 = await to(full) { $0.pictures = [shot] }
     check(r1.0?.actions.count == 3 && r1.0?.blind == false && full.seen.contains("POST /v1/chat/completions") && full.seen.contains("Bearer secret-key") && full.seen.contains("image_url") && full.seen.contains("json_object"), "a model that can see pictures", r1)
@@ -158,16 +169,26 @@ func assistantTests() async {
     let claude = await Fake(greet: nil) { s in whole(s) ? answer(200, ["stop_reason": "end_turn", "usage": ["input_tokens": 1, "output_tokens": 1], "content": [["type": "text", "text": good]]]) : nil }
     let t1 = try? await ClaudeExtractor.ask("k", "http://127.0.0.1:\(claude.l.port!.rawValue)", "claude-opus-5-6", system: CloudChat.system, content: [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": "AAAA"]], ["type": "text", "text": "x"]], schema: CloudChat.schema)
     check(t1.map { cloud.parse($0.text).actions.count } == 3 && claude.seen.contains("image\\/jpeg") && claude.seen.contains("json_schema"), "claude sees the picture", claude.seen.prefix(300))
+}
 
-    // 图片：很长的截图切开，字认得出，表格里同一行的合在一起
+/// 图片：很长的截图切开，字认得出
+func screenshotTests() {
     let long = drawn([("聊天记录", 50)] + (0..<70).map { ("第 \($0) 行 示例内容", 30) }, width: 800), cut = Pictures.prepare(long)
     check(cut.count >= 2 && cut.count <= 4 && cut.allSatisfy { $0.count < 900_000 }, "a long screenshot is cut", cut.map(\.count))
     let read = Pictures.lines(cut).map(\.text); check(read.count >= 70 && read.count <= 74, "every line once", read.count)
+}
+
+/// 图片：表格里同一行的合在一起，看不出日期的说一声
+func pictureTests() async {
     let table = Pictures.lines(Pictures.prepare(drawn([("期末考试安排", 50), ("1月12日|10:30|高等数学|A101", 30), ("1月14日|13:00|大学物理|B202", 30)], width: 1200)))
     check(table.count == 3 && table[1].text.contains("10:30") && table[1].text.contains("高等数学") && table[0].height > table[1].height, "a table row stays together", table)
-    check(Pictures.prepare(Data("not a picture".utf8)).isEmpty && Pictures.prepare(shot).count == 1, "not a picture")
+    check(Pictures.prepare(Data("not a picture".utf8)).isEmpty && Pictures.prepare(notice()).count == 1, "not a picture")
+    let idle = await LocalChat(AssistantJob(config: AssistantConfig(), key: nil, text: "", pictures: Pictures.prepare(drawn([("14:05", 26), ("今天天气真好", 40)])), now: d("2026-12-24 14:00"))).answer(); check(idle.actions.isEmpty && idle.reply.contains("没有找到日期"), "a picture without a date", told(idle))
+}
 
-    // 单独的进程；取消时马上结束
+/// 单独的进程；取消时马上结束
+func processTests() async {
+    let at = d("2026-12-24 14:00"), j = asked()
     let me = URL(fileURLWithPath: CommandLine.arguments[0]).absoluteURL
     let w = try? await AssistantWorker.run(AssistantJob(config: AssistantConfig(), key: nil, text: "明天三点开会", now: at), me); check(w.map(told) == "add 开会 12-25 15:00", "answers from its own process", w.map(told) as Any)
     // 查邮件：账号和密码经管道过去，一边找一边说到哪了；连不上的邮箱说清楚
@@ -207,6 +228,16 @@ func chatTrial(_ only: String?) async {
         let s = Date(), a = try? await AssistantJob(config: config, key: nil, text: t, schedule: plans(), now: at).answer()
         print(String(format: "%@  %.1fs  ", t, Date().timeIntervalSince(s)) + (a.map(told) ?? "failed"))
     }
+    // 公共假期：直接加；先当作日程加过的，改成假期；已经是的不用改；改回日程；自己休假和只是在问的
+    func free(_ t: String) -> [Chat.Entry] { [.init(id: 9, title: t, start: day("2026-12-30"), end: day("2027-01-02"), allDay: true, fresh: true)] }
+    func before(_ t: String) -> [AssistantJob.Turn] { [.init(mine: true, text: "日本元旦放假从12/30到1/2都是"), .init(mine: false, text: "已加入日历：12月30日 周三 – 1月2日 周六 \(t)")] }
+    let talks: [(String, String, [Chat.Entry], [AssistantJob.Turn])] = [
+        ("假期1", "日本元旦放假从12/30到1/2都是", [], []), ("假期2", "作为公共假期添加，不要当日程", free("元旦放假"), before("元旦放假")), ("假期3", "作为公共假期添加，不要当日程", free("日本元旦放假"), before("日本元旦放假")), ("假期4", "还是当成普通日程吧", free("日本假期：元旦"), before("日本假期：元旦")),
+        ("假期5", "1/5到1/8我休假", [], []), ("假期6", "1月11日日本放假吗", [], []), ("假期7", "把日本1月和2月的公共假期都加上", [], []), ("假期8", "Dec 30 to Jan 2 are public holidays in Japan", [], [])]
+    for (n, t, more, turns) in talks where only == nil || n.contains(only!) {
+        let s = Date(); var j = AssistantJob(config: config, key: nil, text: t, schedule: plans() + more, now: at, home: TimeZone(identifier: "Asia/Tokyo")!); j.turns = turns
+        do { let a = try await j.answer(); print(String(format: "%@ %@  %.1fs  ", n, t, Date().timeIntervalSince(s)) + told(a)) } catch { print(n, t, "failed:", error.localizedDescription) }
+    }
 }
 
 /// SelfTest --say "Dentist tomorrow at 3pm" …：不用大模型，只靠规则，每一句会听成什么。日历里是编的安排，界面是英文
@@ -223,4 +254,45 @@ func englishPlans() -> [Chat.Entry] {
     func e(_ i: Int, _ t: String, _ a: String, _ b: String, _ all: Bool = false, _ p: String = "") -> Chat.Entry { .init(id: i, title: t, start: d(a), end: d(b), allDay: all, place: p) }
     return [e(1, "Dentist", "2026-12-28 10:00", "2026-12-28 11:00", false, "Example Clinic"), e(2, "Team meeting", "2026-12-28 15:00", "2026-12-28 16:00", false, "Room 301"), e(3, "Interview: Example Corp", "2027-01-08 11:00", "2027-01-08 12:00"),
             e(4, "Due: Term paper", "2027-01-21 00:00", "2027-01-21 00:00", true), e(5, "Fly to Singapore", "2026-12-30 09:20", "2026-12-30 15:40", false, "Example Airport"), e(6, "Lunch with Tom", "2026-12-25 12:30", "2026-12-25 13:30")]
+}
+
+/// 公共假期：加上、把日程改成假期、再改回来。自己和公司的休假还是日程
+func holidayTalk() {
+    let at = d("2026-12-24 14:00"), base = plans()
+    func e(_ i: Int, _ t: String, _ a: String, _ b: String? = nil, fresh: Bool = false, locked: Bool = false) -> Chat.Entry { .init(id: i, title: t, start: day(a), end: day(b ?? a), allDay: true, locked: locked, fresh: fresh) }
+    func says(_ t: String, _ w: String, _ l: [Chat.Entry] = [], home: String = "Asia/Tokyo") {
+        let j = AssistantJob(config: AssistantConfig(), key: nil, text: t, schedule: (base + l).sorted { $0.start < $1.start }, now: at, home: TimeZone(identifier: home)!), g = LocalChat(j).byRules(t).map(told) ?? "-"; check(g == w, "holiday talk: \(t)", g)
+    }
+    // 还没有的，加上。说得出名字的用名字
+    for t in ["日本元旦放假从12/30到1/2都是", "日本元旦12/30到1/2放假", "把12/30到1/2标成日本的公共假期，元旦", "元旦放假12/30到1/2"] { says(t, "add 日本假期：元旦 12-30~01-02") }
+    says("元旦放假12/30到1/2", "add 中国假期：元旦 12-30~01-02", home: "Asia/Shanghai"); says("日本元旦放假12/30到1/2", "add 日本假期：元旦 12-30~01-02", home: "Asia/Shanghai"); says("中国国庆放假10月1日到7日", "add 中国假期：国庆 10-01~10-07")
+    for t in ["日本12/30到1/2放假", "把12/30到1/2作为日本的公共假期", "作为日本的公共假期添加：12/30到1/2", "12/30から1/2まで日本の祝日として追加して", "Dec 30 to Jan 2 is a public holiday in Japan"] { says(t, "add 日本放假 12-30~01-02") }
+    for t in ["1月11日是日本的公共假期，成人の日", "1月11日日本公共假期 成人の日", "把1月11日成人の日标成公共假期", "1月11日は日本の祝日、成人の日"] { says(t, "add 日本假期：成人の日 01-11") }
+    says("帮我加一个公共假期，1月2日", "add 公共假期 01-02"); says("make Feb 11 a public holiday", "add 公共假期 02-11"); says("把1月20日示例纪念活动当作公共假期", "add 公共假期：示例纪念活动 01-20"); says("作为日本的公共假期添加：12/30到1/2，年末年始", "add 日本假期：年末年始 12-30~01-02")
+    // 自己的、公司的，和只是在问的
+    says("示例公司放假12/30到1/2", "add 示例公司放假 12-30~01-02"); says("日本公司元旦放假12/30到1/2", "add 日本公司元旦放假 12-30~01-02"); says("1/5到1/8去日本休假", "add 去日本休假 01-05~01-08"); says("12/30到1/2放假", "add 放假 12-30~01-02"); says("1月11日公共假期去爬山", "add 公共假期去爬山 01-11"); says("10月1日国庆去北京", "add 国庆去北京 10-01")
+    says("明天三点开会，加到日程", "add 开会 12-25 15:00"); says("把明天三点开会作为日程添加", "add 开会 12-25 15:00"); says("明天问老师是不是要交作业", "add 问老师是不是要交作业 12-25")
+    for t in ["1月5日是日本的公共假期吗", "1月5日是不是公共假期", "1月5日是否放假"] { says(t, "“1月5日（周二）有 1 个安排：”  show[5]") }
+    // 刚加的那条，改成假期。用户不想要它当日程
+    let off = e(20, "元旦放假", "2026-12-30", "2027-01-02", fresh: true), rent = e(21, "交房租", "2027-01-11"), exam = e(23, "体检", "2027-02-20", fresh: true)
+    for t in ["作为公共假期添加，不要当日程", "请当成公共假期，而不是日程", "加到公共假期里", "改成公共假期", "这是公共假期", "不是日程，是公共假期", "公共假期，不是日程", "不对，是公共假期", "可以改成公共假期吗？", "这几天是日本的公共假期", "把元旦放假改成公共假期", "把元旦改成公共假期", "把12/30到1/2改成日本的公共假期", "make it a public holiday", "add it as a public holiday, not an event"] {
+        says(t, "change#20 日本假期：元旦 -", [off, rent, exam])
+    }
+    says("把体检改成公共假期", "change#23 公共假期：体检 -", [off, exam]); says("都改成公共假期", "change#20 日本假期：元旦 - | change#23 公共假期：体检 -", [off, exam])
+    says("把1月11日标成日本的公共假期", "add 日本放假 01-11", [off, rent]) // 同一天的房租不动
+    let due = e(25, "交房租", "2027-01-11", fresh: true); says("1月11日是日本的公共假期", "add 日本放假 01-11", [due]); says("把1月11日标成日本的公共假期，成人の日", "add 日本假期：成人の日 01-11", [due])
+    // 假期里要做的事，另外加一条
+    says("1月11日日本放假，去滑雪", "add 日本放假 01-11 | add 去滑雪 01-11"); says("1月11日是公共假期，去爬山", "add 公共假期 01-11 | add 去爬山 01-11"); says("1/5到1/8是假期", "add 假期 01-05~01-08"); says("1月11日是成人の日", "add 成人の日 01-11"); says("周五是小王生日", "add 小王生日 12-25")
+    let lost = "“日历里没有找到这一条。可以告诉我它叫什么、在哪一天。” "; says("作为公共假期添加", lost); says("把滑雪改成公共假期", lost)
+    // 已经是假期的：再说一遍不用改；改回日程、改名字、换一个国家
+    let own = e(22, "日本假期：元旦", "2026-12-30", "2027-01-02", fresh: true), bare = e(24, "日本放假", "2026-12-30", "2027-01-02", fresh: true)
+    for t in ["作为公共假期", "12/30到1/2是日本的公共假期"] { says(t, "““元旦”已经标成公共假期了。” ", [own, rent]) }
+    for t in ["改回日程", "不是公共假期，是日程", "把日本元旦改成普通日程", "change it back to an event"] { says(t, "change#22 元旦放假（日本） -", [own, rent]) }
+    let jan = e(26, "中国假期：元旦", "2027-01-01", fresh: true), odd = e(27, "公共假期：示例纪念活动", "2027-01-20")
+    says("1月1日是日本的公共假期，元日", "add 日本假期：元日 01-01", [jan]); says("1月1日是中国的公共假期", "““元旦”已经标成公共假期了。” ", [jan]); says("1月20日是公共假期", "““示例纪念活动”已经标成公共假期了。” ", [odd]); says("把1月20日改回日程", "change#27 示例纪念活动 -", [odd])
+    says("是中国的公共假期", "change#22 中国假期：元旦 -", [own]); says("改名叫年末年始", "change#22 日本假期：年末年始 -", [own]); says("改名叫年末年始", "change#24 日本假期：年末年始 -", [bare]); says("改回日程", "change#24 放假（日本） -", [bare])
+    for t in ["作为普通日程添加：12/30到1/2日本元旦放假", "12/30到1/2日本元旦放假，不要当公共假期"] { says(t, "add 元旦放假（日本） 12-30~01-02") }
+    // 联网的模型看得到哪些已经是假期
+    let c = Chat(now: at); func marked(_ x: Chat.Entry) -> Bool { c.line(x, id: true).contains("(public holiday)") }
+    check(marked(own) && marked(bare) && marked(base[6]) && !marked(off) && !marked(rent), "holiday talk: the model is told what is a holiday", c.line(own, id: true)); check(CloudChat.system.contains("日本假期：元日") && CloudChat.system.contains("元日放假（日本）"), "holiday talk: the model is told how to name one")
 }

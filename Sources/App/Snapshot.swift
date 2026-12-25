@@ -216,6 +216,9 @@ import SwiftUI
         func rest(_ n: Int, _ t: String, _ source: String = "中国节假日") { var e = r.calendar.blank(at: Calendar.current.date(byAdding: .day, value: n, to: Calendar.current.startOfDay(for: today))!, allDay: true); e.title = t; e.editable = source.isEmpty; e.source = source; r.calendar.save(e) }
         rest(0, "国庆节"); for n in 1...3 { rest(n, "国庆节（休）") }; rest(6, "国庆节（班）"); rest(2, "日本假期：建国記念の日", ""); rest(4, "日本假期：スポーツの日", ""); rest(9, "秋分の日", "日本の祝日"); rest(9, "中秋节"); rest(11, "寒露"); rest(12, "端午节（班）")
         var trip = r.calendar.blank(at: Calendar.current.startOfDay(for: today).addingTimeInterval(86400 * 9), allDay: true); trip.title = "短途旅行"; trip.end = trip.start.addingTimeInterval(86400 * 2); r.calendar.save(trip)
+        // 自己加的、连着几天的假期
+        var long = r.calendar.blank(at: Calendar.current.startOfDay(for: today).addingTimeInterval(86400 * 14), allDay: true); long.title = "日本假期：年末年始"; long.end = long.start.addingTimeInterval(86400 * 4); r.calendar.save(long)
+        var off = long; off.title = "年末放假"; var kept = trip; kept.title = "中国假期：国庆节"
         for dark in [false, true] {
             let n = "rest-" + x.rawValue + (dark ? "-dark" : "")
             shot(n, screen, dark: dark, desk(r).environmentObject(r).environment(\.skin, Skin()), on: r); shot(n + "-year", board, dark: dark, BoardCard(cal: r.calendar, clock: Clock(), year: true) { _ in }.environment(\.skin, Skin()), on: r)
@@ -223,6 +226,14 @@ import SwiftUI
         }
         shot("rest-" + x.rawValue + "-clear", screen, dark: true, desk(r).environmentObject(r).environment(\.skin, Skin(clear: 0.6, tile: Skin.follow(0.6, x), night: back != nil ? true : nil)), on: r)
         shot("rest-" + x.rawValue + "-chat", CGSize(width: ChatPanel.width, height: 420), { let t = AppModel(demo: true); t.chat.show([.init(who: .me, text: "这几天放假吗"), .init(who: .answer, text: "放。国庆节从今天放到后天，6 天后要调休上班。", events: r.calendar.events.filter { $0.start >= Calendar.current.startOfDay(for: today) && $0.start < today.addingTimeInterval(86400 * 7) && $0.allDay })]); return ChatPanel(chat: t.chat, cal: t.calendar).environmentObject(t).background(Ink.card) }(), on: r)
+        for dark in [false, true] {
+            shot("rest-" + x.rawValue + "-card" + (dark ? "-dark" : ""), CGSize(width: ChatPanel.width, height: 640), dark: dark, {
+                let t = AppModel(demo: true); t.calendar.save(kept); kept = t.calendar.find(t.calendar.savedID, title: "", start: kept.start) ?? kept
+                t.chat.show([.init(who: .me, text: "这三天中国国庆放假"), .init(who: .answer, cards: [.init(kind: .add, state: .done, new: kept)]), .init(who: .me, text: "把年末放假改成日本的公共假期"), .init(who: .answer, cards: [.init(kind: .change, old: off, new: long)]),
+                             .init(who: .me, text: "再改一次"), .init(who: .answer, cards: [.init(kind: .change, state: .undone, old: off, new: long)])])
+                return ChatPanel(chat: t.chat, cal: t.calendar).environmentObject(t).background(Ink.card).environment(\.skin, Skin())
+            }(), on: r)
+        }
     }
     Ink.theme = .plain
     // 每一类的颜色和图标

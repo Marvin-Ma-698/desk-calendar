@@ -115,14 +115,16 @@ struct ChatPanel: View {
     /// main：“加入日历”要不要醒目。下面有“全部加入日历”时，醒目的是那个
     private func card(_ k: Assistant.Card, main: Bool) -> some View {
         let notes = k.mail == nil ? k.event.notes : k.event.notes.components(separatedBy: "\n").filter { !AppModel.isSource($0) }.joined(separator: "\n") // 是哪封信，下面写着
-        let live = k.state == .done && k.kind != .delete ? chat.current(k.new!) : nil, e = live ?? k.event, gone = k.state == .undone && k.kind == .add || k.state == .done && k.kind == .delete
+        let live = k.state == .done && k.kind != .delete ? chat.current(k.new!) : nil, back = k.kind == .change && k.state == .undone, e = live ?? (back ? k.old! : k.event), gone = k.state == .undone && k.kind == .add || k.state == .done && k.kind == .delete
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 11) {
                 Badge(e, size: 26, soft: gone || k.state == .skipped)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(e.title).font(14, .semibold).strikethrough(gone).fixedSize(horizontal: false, vertical: true)
-                    if k.kind == .change, k.state != .undone, let o = k.old, let n = k.new, chat.when(o) != chat.when(n) { Text(chat.when(o)).font(12.5).monospacedDigit().strikethrough().foregroundStyle(Ink.faint) }
-                    Text(chat.when(k.kind == .change && k.state == .undone ? k.old! : e)).font(12.5).monospacedDigit().foregroundStyle(Ink.soft)
+                    Text(e.holiday?.name ?? e.title).font(14, .semibold).strikethrough(gone).fixedSize(horizontal: false, vertical: true)
+                    if k.kind == .change, !back, let o = k.old, let n = k.new, o.title != n.title { Text(o.title).font(12.5).strikethrough().foregroundStyle(Ink.faint).fixedSize(horizontal: false, vertical: true) }
+                    if let h = e.holiday { Text(h.place(h.work)).font(12.5).foregroundStyle(Ink.soft) }
+                    if k.kind == .change, !back, let o = k.old, let n = k.new, chat.when(o) != chat.when(n) { Text(chat.when(o)).font(12.5).monospacedDigit().strikethrough().foregroundStyle(Ink.faint) }
+                    Text(chat.when(e)).font(12.5).monospacedDigit().foregroundStyle(Ink.soft)
                     if !e.location.isEmpty { Label(e.location, systemImage: "mappin.and.ellipse").labelStyle(Place()).font(12).foregroundStyle(Ink.soft).lineLimit(2) }
                     if !notes.isEmpty, k.kind == .add { Text(notes).font(12).foregroundStyle(Ink.faint).lineLimit(3) }
                 }.opacity(gone ? 0.55 : 1)

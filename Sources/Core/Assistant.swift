@@ -204,7 +204,7 @@ struct LocalChat {
         let rows = t.split(whereSeparator: \.isNewline)
         if t.count > 90 || rows.count > 2 {
             // 自己列的几件事，每件都写了日期和名字；不然就是贴进来的通知或邮件，和图片一样读
-            let own = c.items(t); if own.count > 1, own.count >= rows.count - 1, t.count <= own.count * 60, own.allSatisfy({ (1...30).contains($0.title.count) }) { return AssistantAnswer("", own.map(adding)) }
+            let own = c.items(t); if own.count > 1, own.count >= rows.count - 1, t.count <= own.count * 60, own.allSatisfy({ (1...30).contains($0.title.count) }) { return AssistantAnswer("", own.flatMap(adding)) }
             return await read(rows.map { Pictures.Line(text: String($0), height: 1) }, "")
         }
         let a = byRules(t)
@@ -217,7 +217,21 @@ struct LocalChat {
     static let what = ["要做什么？", "What should I put down for"], which = ["是哪一天？", "On which day is"], done = ["已加入日历", "Added to the calendar"]
     private static func says(_ t: String, _ l: [String]) -> Bool { l.contains(where: t.contains) }
     /// 自己说的事，名字照原话；“截止：”是这里加上去的，跟着界面的语言
-    private func adding(_ i: Chat.Item) -> AssistantAnswer.Action { .init(.add, title: i.title.hasPrefix("截止：") ? EventNames.shown("截止：" + Self.capital(String(i.title.dropFirst(3)))) : Self.capital(i.title), start: i.start, end: i.end, allDay: i.allDay, place: i.place, notes: i.notes, rule: i.rule) }
+    private func adding(_ i: Chat.Item) -> [AssistantAnswer.Action] { adding(i, i.allDay ? rest(i.title).map(Holiday.title) ?? titled(i.title) : titled(i.title)) }
+    private func adding(_ i: Chat.Item, _ title: String) -> [AssistantAnswer.Action] {
+        var a = AssistantAnswer.Action(.add, title: title, start: i.start, end: i.end, allDay: i.allDay, place: i.place, notes: i.notes, rule: i.rule)
+        // “1月11日日本放假，去滑雪”：假期不算要做的事，去滑雪另外加一条
+        guard i.allDay, let n = i.notes, c.isPlan(n), Holiday.of(title, readOnly: false) != nil else { return [a] }
+        a.notes = nil; return [a, .init(.add, title: titled(n), start: i.start, end: i.end, allDay: true, place: i.place, rule: i.rule)]
+    }
+    private func titled(_ t: String) -> String { t.hasPrefix("截止：") ? EventNames.shown("截止：" + Self.capital(String(t.dropFirst(3)))) : Self.capital(t) }
+    /// 说的是哪里放假：“日本元旦放假” → 元旦、日本。不是的话返回 nil。sure：已经说了是公共假期，这里只要名字
+    private func rest(_ t: String, sure: Bool = false) -> (name: String, place: Holiday.Place)? {
+        guard let x = Holiday.said(sure ? t + " 公共假期" : t, zone: j.home) else { return nil }
+        // “元旦”当作日期认走了，名字还是它
+        guard x.name.isEmpty, let y = Chat.feast(in: j.text).flatMap({ Holiday.said($0 + " 公共假期", zone: j.home) }) else { return x }
+        return (y.name, x.place == .other ? y.place : x.place)
+    }
     /// 界面是英文时，名字的第一个字母大写。“iPhone repair”这种不动
     private static func capital(_ t: String) -> String {
         guard Language.now == .en, let a = t.first, a.isASCII, a.isLowercase, t.prefix(while: { $0.isLetter }).allSatisfy({ $0.isLowercase }) else { return t }
@@ -227,6 +241,7 @@ struct LocalChat {
     func byRules(_ t: String) -> AssistantAnswer? {
         // “不对，是后天”：说的是刚加的那条
         if let last = j.schedule.last(where: \.fresh), let rest = Chat.correction(t), let x = c.change("改到" + rest, last) { return AssistantAnswer("", [action(x, last)]) }
+        if let a = marked(t) { return a }
         let wish = c.intent(t), said = j.turns.last { $0.mine }?.text ?? "", asked = j.turns.last.flatMap { $0.mine ? nil : $0.text } ?? ""
         // 要查邮件
         if c.asksMail(t) {
@@ -235,7 +250,7 @@ struct LocalChat {
         }
         // 刚问过“3月5日要做什么？”，这一句就是答案
         if Self.says(asked, Self.what), wish == .add || wish == .other, !c.namesDay(t), Self.smallTalk(t) == nil {
-            let l = c.items(said + "，" + t); if !l.isEmpty, l.allSatisfy({ !$0.title.isEmpty }) { return AssistantAnswer("", l.map(adding)) }
+            let l = c.items(said + "，" + t); if !l.isEmpty, l.allSatisfy({ !$0.title.isEmpty }) { return AssistantAnswer("", l.flatMap(adding)) }
         }
         switch wish {
         case .add:
@@ -244,7 +259,7 @@ struct LocalChat {
             if !Self.says(asked, Self.done), Self.smallTalk(said) == nil, c.items(said).isEmpty, Self.says(asked, Self.which) || c.isPlan(said) { let n = c.subject(said); for i in l.indices where l[i].title.isEmpty { l[i].title = n } }
             // 只说了哪天，也没有前一句：问要做什么，顺便列出那天已经有的
             let open = l.filter(\.title.isEmpty), cal = Calendar.current
-            return AssistantAnswer(open.isEmpty ? "" : L("\(Self.list(open.prefix(3).map { c.when($0.start, $0.allDay) }))要做什么？"), l.filter { !$0.title.isEmpty }.map(adding),
+            return AssistantAnswer(open.isEmpty ? "" : L("\(Self.list(open.prefix(3).map { c.when($0.start, $0.allDay) }))要做什么？"), l.filter { !$0.title.isEmpty }.flatMap(adding),
                                    show: open.count == 1 && l.count == 1 ? j.schedule.filter { cal.isDate($0.start, inSameDayAs: open[0].start) }.prefix(6).map(\.id) : [])
         case .change:
             let l = c.find(t, in: j.schedule)
@@ -265,6 +280,48 @@ struct LocalChat {
             if let a = Self.smallTalk(t) { return a }
             return c.isPlan(t) ? AssistantAnswer(L("“\(EventNames.shown(c.subject(t)))”是哪一天？比如“3月5日”“明天下午三点”。")) : Chat.wantsAdd(t) ? AssistantAnswer(L("要加什么？说一句“3月5日体检”就行。")) : nil
         }
+    }
+    /// “作为公共假期添加，而不是日程”：改那一条的名字。“1月11日是日本的公共假期”：还没有的就加上。说的不是这个返回 nil
+    private func marked(_ t: String) -> AssistantAnswer? {
+        guard let m = c.marks(t) else { return nil }
+        let every = c.items(m.rest), place = m.place ?? Holiday.place(in: t), mine = j.schedule.filter { !$0.locked && $0.allDay && (m.on || Holiday.of($0.title, readOnly: false) != nil) }
+        // “12/30到1/2是日本的公共假期，元旦”：元旦是名字，不是另外一天
+        let days = every.filter { i in !Holiday.bare(i.title).isEmpty || !every.contains { x in x.end.map { x.start <= i.start && i.start <= $0 && i.end == nil } ?? false } }
+        var l: [Chat.Entry]
+        if let d = days.first {
+            // 说了哪天：那天开始的，刚加的或者名字就是个假期的，同一天别的事不动；“把日本元旦放假改成公共假期”里的元旦，是那几天里的一天
+            let own = Holiday.bare(d.title), word = own.isEmpty ? Chat.feast(in: m.rest) ?? "" : own, name = Holiday.said(d.title + " 公共假期")?.name ?? own
+            let turned = t.range(of: "[改换变]|\\b(?:change|turn)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+            l = mine.filter { e in
+                guard Calendar.current.isDate(e.start, inSameDayAs: d.start) else { return word.count > 1 && e.title.contains(word) && e.start <= d.start && d.start <= e.end }
+                if !m.on || name.isEmpty && turned && e.fresh { return true }
+                guard let h = Holiday.of(e.title, readOnly: false) else { return Holiday.said(e.title) != nil || e.title == name }
+                return (place ?? h.place) == h.place && (name.isEmpty || h.name == name)
+            }
+            if l.isEmpty { // 日历里还没有，加上
+                if !m.on { return days.contains { $0.title.isEmpty } ? nil : AssistantAnswer("", days.flatMap { adding($0, Holiday.undone(titled($0.title.replacingOccurrences(of: "^[把将] *| *(?:添加|加上|处理|对待)$", with: "", options: .regularExpression)))) }) }
+                var new: [AssistantAnswer.Action] = []
+                for var i in days {
+                    var x = rest(i.title, sure: true) ?? (m.turn ? (Holiday.bare(i.title), .other) : nil)
+                    if x?.name.isEmpty == true, let y = i.notes.flatMap({ rest($0, sure: true) }), !y.name.isEmpty { x = y; i.notes = nil } // “……，年末年始”
+                    guard i.allDay, let x else { return nil }
+                    new += adding(i, Holiday.title(x.name, place ?? x.place))
+                }
+                return AssistantAnswer("", new)
+            }
+        } else if Chat.isVague(m.rest) { // 没说是哪条：刚加的那条
+            let new = mine.filter(\.fresh); l = t.range(of: "都|全部|这些|\\b(?:all|these|them)\\b", options: .regularExpression) != nil ? new : (new.last { Holiday.said($0.title) != nil } ?? new.last).map { [$0] } ?? []
+        } else {
+            l = c.find(m.rest, in: mine)
+            if l.count > 1 { return AssistantAnswer(L("有 \(l.count) 条都像，说的是哪一条？加上日期再说一遍就行。"), show: l.prefix(6).map(\.id)) }
+        }
+        if l.isEmpty { return m.on && days.isEmpty ? AssistantAnswer(L("日历里没有找到这一条。可以告诉我它叫什么、在哪一天。")) : nil }
+        let all = l.prefix(8).compactMap { e -> AssistantAnswer.Action? in
+            let now = Holiday.of(e.title, readOnly: false); if !m.on { return .init(.change, event: e.id, title: Holiday.undone(e.title)) }
+            if let now, place == nil || place == now.place { return nil }
+            let x = rest(now?.name ?? e.title, sure: true); return .init(.change, event: e.id, title: Holiday.title(x?.name ?? now?.name ?? e.title, place ?? x?.place ?? .other))
+        }
+        return all.isEmpty ? AssistantAnswer(L("“\(Holiday.of(l[0].title, readOnly: false)?.name ?? l[0].title)”已经标成公共假期了。")) : AssistantAnswer("", all)
     }
     private static func list(_ l: [String]) -> String { l.joined(separator: L("、", en: ", ")) }
     private func looking(_ q: MailQuery) -> AssistantAnswer { var a = AssistantAnswer(); a.look = q; return a }
@@ -336,7 +393,7 @@ struct LocalChat {
         if !out.isEmpty { return out }
         return finder.localCandidates(l.doc, finder.snippets(in: l.doc.text, reference: l.doc.date, now: j.now, requireKeyword: true).items).map { var x = $0; if !name.isEmpty, x.title == l.doc.title { x.title = name }; return x }
     }
-    private func action(_ x: Chat.Change, _ e: Chat.Entry) -> AssistantAnswer.Action { .init(.change, event: e.id, title: x.title, start: x.start, end: x.end, allDay: x.allDay, place: x.place) }
+    private func action(_ x: Chat.Change, _ e: Chat.Entry) -> AssistantAnswer.Action { .init(.change, event: e.id, title: x.title.map { e.allDay ? Holiday.renamed(e.title, $0) : $0 }, start: x.start, end: x.end, allDay: x.allDay, place: x.place) }
 
     /// 查安排
     private func look(_ t: String) -> AssistantAnswer? {
@@ -378,7 +435,13 @@ struct LocalChat {
         guard !out.isEmpty else { return AssistantAnswer(L("图里的日期都已经过去了，没有要加的。")) }
         let rows = lines.filter { c.isPlan($0.text) }.flatMap { c.items($0.text) }, place = Self.first(Self.venue, text)?[1]
         out = out.map { x in Self.renamed(x, head, out.count == 1 ? place : nil, rows.first { $0.start == x.start && $0.allDay == x.allDay }.map { ($0.title, $0.place) }) }
-        return AssistantAnswer("", out.sorted { $0.start < $1.start }.prefix(12).map { .init(.add, title: EventNames.shown($0.title), start: $0.start, end: $0.end, allDay: $0.allDay, place: $0.location.isEmpty ? nil : $0.location, notes: $0.notes.isEmpty ? nil : $0.notes) })
+        // “把这些日本的公共假期加进去”
+        let off = Holiday.mentioned(in: said)
+        func title(_ x: Candidate) -> String {
+            guard off, x.allDay else { return EventNames.shown(x.title) }
+            let h = rest(x.title, sure: true); return Holiday.title(h?.name ?? x.title, Holiday.place(in: said) ?? h?.place ?? .other)
+        }
+        return AssistantAnswer("", out.sorted { $0.start < $1.start }.prefix(12).map { .init(.add, title: title($0), start: $0.start, end: $0.end, allDay: $0.allDay, place: $0.location.isEmpty ? nil : $0.location, notes: $0.notes.isEmpty ? nil : $0.notes) })
     }
     private static func first(_ p: String, _ s: String) -> [String]? {
         let r = try! NSRegularExpression(pattern: p, options: [.anchorsMatchLines, .caseInsensitive]), n = s as NSString
@@ -427,7 +490,7 @@ struct LocalChat {
         let rules = """
         You are the assistant inside the user's calendar app on their Mac. Answer in \(kana ? "Japanese" : han ? "Simplified Chinese" : "the language of the user's message"), in one or two short sentences, plain text.
         For facts about the user's plans use only the schedule below. Never claim that you added, moved or deleted something, and never ask the user for a date or a time.
-        What the app itself does when the user writes it in one sentence: add an event ("\(L("3月5日下午3点体检"))"), move or delete one, and show what is planned on a day.
+        What the app itself does when the user writes it in one sentence: add an event ("\(L("3月5日下午3点体检"))"), mark days as a public holiday, move or delete an event, and show what is planned on a day.
         Now: \(c.when(j.now, false)).
         Schedule of the next 30 days:
         \(l.isEmpty ? "(empty)" : l.joined(separator: "\n"))
@@ -465,6 +528,7 @@ struct CloudChat {
     - change: "event" is the number in the schedule. Give only what changes and null for the rest; when an event moves, give both start and end and keep its length.
     - delete: "event" is the number in the schedule.
     - title: keep the user's own words when they name it. Otherwise a short action in \(Language.now == .en ? "English" : "Simplified Chinese"), the language of their calendar, and then the name exactly as the source writes it, without date or time, for example \(titles).
+    - public holidays: an all-day event whose title is \(holidays) is not shown as something to do: the app marks its days with “\(L("休"))” and the name of the holiday. In the schedule it says (public holiday); when the user asks to mark such an event as one, tell them that it already is and do not change it. Use such a title when the user says that days are a public holiday or that a country is off, with only the name of the holiday after the colon and one event for days in a row. When the days are already in the schedule as an ordinary event, change its title this way and do not add another one. To make it an ordinary event again, change its title to one like "\(Holiday.undone(Holiday.title(L("元日", en: "Marine Day"), .japan)))". The user's own leave and trips, and days off of their company or school, are ordinary events.
     - start, end: local time at the place, YYYY-MM-DDTHH:MM. Never invent a date. A bare "3点" means the afternoon unless the context says otherwise. Use null for end when it is not given.
     - all_day: true when no time of day is given; then use T00:00 and, for several days, the last day as end.
     - zone: IANA time zone of the place, only when it differs from the user's own zone; else null.
@@ -475,6 +539,10 @@ struct CloudChat {
     private static var titles: String {
         Language.now == .en ? "\"Fly to Paris\", \"High-speed train to Hangzhou\", \"Stay at Example Hotel\", \"Interview: Example Inc.\", \"Due: submit the abstract\", \"Dentist: Example Clinic\""
             : "\"坐飞机去巴黎\", \"坐高铁去杭州\", \"住 Example Hotel\", \"面试：Example Inc.\", \"截止：提交论文摘要\", \"看牙医：Example Clinic\""
+    }
+    private static var holidays: String {
+        func say(_ n: String, _ p: Holiday.Place) -> String { "\"" + Holiday.title(n, p) + "\"" }
+        return say(L("元日", en: "Marine Day"), .japan) + " for Japan, " + say(L("国庆节", en: "National Day"), .china) + " for mainland China or " + say(L("佛诞", en: "Boxing Day"), .other) + " for any other place"
     }
     static var schema: [String: Any] {
         func opt(_ t: String) -> [String: Any] { ["anyOf": [["type": t], ["type": "null"]]] }

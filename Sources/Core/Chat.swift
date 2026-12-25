@@ -45,6 +45,9 @@ public struct Chat {
     /// “晚上8点到10点”：后一个跟着前一个
     private static let earlier = re("(\(part)|今晚|明晚)?[ 　]*\\d{1,2}[ 　]*(?:[点點时時](?:\\d{1,2}分|半)?|[:：]\\d{2})[ 　]*(?:到|至|[-–—~〜～]|から)[ 　]*$")
 
+    /// “旅行：1/5到1/8”“时间：1/5下午3点”：冒号后面是日期，不是几点几分
+    private static let colon = re("(?:时间|日期|日時|(?<![\\d 　]))[ 　]*[:：](?=[ 　]*\\d{1,2}/\\d{1,2}(?![\\d/]))")
+
     /// typed：直接打的字，没说上午下午、没说哪天的替他补上；change：改时间，没说的部分照旧；picture：图片里的字，时间照原样
     public enum Source { case typed, change, picture }
     /// 换成 DateFinder 认得的写法：“二十八号三点半” → “12月28日下午3点半”
@@ -58,7 +61,7 @@ public struct Chat {
             return n >= 1 && cal.isDate(d, equalTo: m, toGranularity: .month) ? d : nil
         }
         var s = DateFinder.normalize(text)
-        if mine { s = foreign(s) }
+        if mine { s = foreign(Self.swap(Self.colon, s) { _ in " " }) }
         s = Self.swap(Self.weekday, s) { g in g(1)! + " " }
         if mine { s = Self.swap(Self.passing, s) { g in g(1)! + "后" } }
         s = Self.swap(Self.count, s) { g in Self.number(g(1)!).map(String.init) }
@@ -121,7 +124,7 @@ public struct Chat {
     private static let shift = re("(推迟|延后|往后推|往后挪|晚|提前|提早|往前挪|早)(?:了)?\\s*(?:(\\d{1,3}|\(han){1,3})\\s*个?(半)?|(半)个?)\\s*(分钟|小时|钟头|天|周|星期|礼拜)(?=(?:再?(?:开始?|举行|进行))?(?:吧|了|一下|可以吗|好吗|行吗)*[ 　]*(?:$|[，,。！!；;～~]))")
     private static let rename = re("(?:改名|名字|标题)(?:叫|改成|改为|成|为)+[“\"「]?(.+?)[”\"」]?$|改叫[“\"「]?(.+?)[”\"」]?$")
     private static let venue = re("(?:地点|地方|教室|会议室)(?:改成|改为|改到|换成|换到|是|在)[“\"「]?(.+?)[”\"」]?$")
-    private static let question = re("[？?]|什么|哪天|哪些|哪个|在哪|哪里|哪儿|几点|几号|多少|有没有|有空(?!去|再|来|就|的话)|空不空|忙不忙|吗[。！!]?$|^(?:请|帮我|给我)*(?:查|看)(?:一?下|看)|列出|有啥|怎么样|^[^，。]{1,8}呢[。！!~]?$|(?:今天|明天|后天|周|星期|月)[^，。]{0,4}(?:的)?(?:安排|日程|行程)$|^(?:(?:please|pls|can you|could you)[ ,]+)*(?:what(?:['’]?s)?|when(?:['’]?s)?|which|where(?:['’]?s)?|who|show|list|tell me|do i|do we|am i|are we|is there|are there|is my|have i|any|how)\\b")
+    private static let question = re("[？?]|(?<!(?:问|确认|核对|检查|去看)[^，,。；;]{0,8})是(?:不是|否)|什么|哪天|哪些|哪个|在哪|哪里|哪儿|几点|几号|多少|有没有|有空(?!去|再|来|就|的话)|空不空|忙不忙|吗[。！!]?$|^(?:请|帮我|给我)*(?:查|看)(?:一?下|看)|列出|有啥|怎么样|^[^，。]{1,8}呢[。！!~]?$|(?:今天|明天|后天|周|星期|月)[^，。]{0,4}(?:的)?(?:安排|日程|行程)$|^(?:(?:please|pls|can you|could you)[ ,]+)*(?:what(?:['’]?s)?|when(?:['’]?s)?|which|where(?:['’]?s)?|who|show|list|tell me|do i|do we|am i|are we|is there|are there|is my|have i|any|how)\\b")
     private static let order = re("帮我(?:加|记|建|安排|添|定|设)|提醒我|添加|新建|加一?[个条项](?!班)|记一?下|[加放写记][到进入](?:我的)?(?:日历|日程)|\\b(?:remind me|set a reminder)\\b|^(?:(?:please|pls|can you|could you|would you)[ ,]+)*(?:add|schedule|create|set up|pencil in)\\b|^(?:(?:please|pls|can you|could you|would you)[ ,]+)*(?:put|enter|save|write|mark|note)\\b.+\\b(?:to|on|in|into) (?:my|the) (?:calendar|schedule|diary)\\b")
 
     private static let wrong = re("^(?:不对|不是|错了|说错了|搞错了|记错了|应该)[，,。 ]*(?:应该)?(?:是|在)?[，, ]*(.+)$|^(?:no|nope|sorry|wrong|oops|actually|i mean|i meant)[,.! ]+(?:(?:sorry|i mean|i meant|it['’]?s|it is|it should be|make it|that['’]?s|on|at)[, ]+)*(.+)$")
@@ -206,7 +209,7 @@ public struct Chat {
     private static let noise = re("(?<=推迟|延后|提前|提早|往后推|往后挪|往前挪|晚|早)了?[ 　]*(?:\\d{1,3}|\(han){1,3}|半)个?半?(?:分钟|小时|钟头|天|周|星期|礼拜)|把|将|那个|这个|那场|这场|日程|安排|帮我|给我|请|一下|的|了|吧|删掉|删除|取消|去掉|移除|撤掉|不去|不开|推迟|延后|提前|提早|时间|地点|什么时候|几点|哪天|几号|是|在|有|会不会|[？?。，,！! ]")
     /// 说的是哪几条，最像的在前面。分数差得不多时都列出来，由用户来选
     public func find(_ said: String, in list: [Entry]) -> [Entry] {
-        let text = turned(said), cut = Self.moved.firstMatch(in: text, range: NSRange(location: 0, length: text.utf16.count))?.range.location ?? text.utf16.count
+        let text = turned(said), all = NSRange(location: 0, length: text.utf16.count), cut = [Self.moved, Self.rename].compactMap { $0.firstMatch(in: text, range: all)?.range.location }.min() ?? all.length
         let n = plain((text as NSString).substring(to: cut)) as NSString, hits = finder.find(in: n as String, reference: now)
         var keep = IndexSet(integersIn: 0..<n.length); hits.forEach { keep.remove(integersIn: $0.range.location..<NSMaxRange($0.range)) }
         let words = Self.swap(Self.noise, keep.rangeView.map { n.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }.joined(separator: " ")) { _ in " " }, mine = Self.terms(words), kind = EventKind.of(words).icon
@@ -243,7 +246,7 @@ public struct Chat {
     /// 给模型看的一行：#12 2027-01-09 09:40–12:30 坐飞机去台北 @ 地点
     func line(_ e: Entry, id: Bool) -> String {
         let a = Self.stamp(e.start, cal), b = Self.stamp(e.end, cal), when = e.allDay ? a + (a == b ? "" : " – " + b) + " all day" : a + " " + time(e.start) + "–" + (a == b ? "" : b + " ") + time(e.end)
-        return (id ? "#\(e.id) " : "- ") + when + " " + e.title.replacingOccurrences(of: "\n", with: " ").prefix(80) + (e.place.isEmpty ? "" : " @ " + e.place.replacingOccurrences(of: "\n", with: " ").prefix(60)) + (e.locked ? " (read-only)" : "") + (e.fresh ? " (just added in this conversation)" : "")
+        return (id ? "#\(e.id) " : "- ") + when + " " + e.title.replacingOccurrences(of: "\n", with: " ").prefix(80) + (e.place.isEmpty ? "" : " @ " + e.place.replacingOccurrences(of: "\n", with: " ").prefix(60)) + (e.allDay && Holiday.of(e.title, readOnly: e.locked)?.work == false ? " (public holiday)" : "") + (e.locked ? " (read-only)" : "") + (e.fresh ? " (just added in this conversation)" : "")
     }
 
     public struct Change: Equatable { public var title: String?, start: Date?, end: Date?, allDay: Bool?, place: String? }
@@ -277,4 +280,34 @@ public struct Chat {
         }
         return nil
     }
+
+    // MARK: 当作公共假期
+
+    private static let turning = "作为|当[作成做]?|算[作成是]|按照?|(?:添?加|改|换|变|标记?|标注|设置?|记录?|写|弄|调整?|归|列)[回为成作]{1,2}|(?:添?加|标记?|放|归|列)[到进入](?![ 　]*(?:我的)?(?:日程|安排|行程))|\\b(?:as|into|to)\\b|\\b(?:make|mark|call)\\s+(?:it|this|that|them|these)(?:\\s+as)?\\b|(?<=\\b(?:make|mark|set)\\b.{1,40})(?<!\\b(?:on|for|in|over|during|after|before)\\s)(?=\\ban?\\s)"
+    private static let being = "(?<be>是|算|\\b(?:is|are|be)\\b|(?<=\\bit|\\bthat)['’]s\\b)", never = "(?<no>不要|不用|不应该|不该|别|而?不是|并非|不|\\b(?:not|instead of|rather than|don['’]?t)\\b)"
+    /// 一处说法：“作为日本的公共假期”“而不是日程”。最后一种是“公共假期，不是日程”，前面什么都没有
+    private static let marking = re("(?:\(never)[ 　]*(?:\(turning)|是|算)?|\(turning)|\(being)|(?:^|[，,。；;：:])(?=[^，,。；;]{0,16}[，, ]*而?不[是要]))[ 　]*(?:一?个|\\b(?:an?|the)\\b)?[ 　]*(?:(?:\(Holiday.land))(?:的|の|['’]s)?[ 　]*)?"
+        + "(?:\(Holiday.word)|假期|假日|holidays?|(?<plan>(?:普通|一般|正常|平常|(?:normal|regular|ordinary)\\s+)?的?(?:日程|安排|行程|事件|events?)))"
+        + "(?=[ 　]*(?:$|[，,。.！!？?；;、）)]|添加|加|处理|对待|来|显示|标|记|算|吧|了|就|而|不|啊|呀|哦|呢|吗|里|中|的(?:形式|方式|样子)|可以|行|好|谢|\\b(?:instead|please|not|rather|in|for|and)\\b))")
+    /// “作为公共假期添加，而不是日程”：要当作公共假期（on）；“改回普通日程”：不再当作假期。没说这个返回 nil。
+    /// turn：说的是“当作”“改成”，不是“1月11日是公共假期”；place：写在一起的是哪里；rest：去掉这些话以后剩下的，说的是哪一条、哪几天
+    func marks(_ t: String) -> (on: Bool, turn: Bool, place: Holiday.Place?, rest: String)? {
+        let n = t as NSString, asked = Self.has(Self.question, t); var on = false, off = false, turn = false, place: Holiday.Place?, rest = "", at = 0
+        for m in Self.marking.matches(in: t, range: NSRange(location: 0, length: n.length)) {
+            func has(_ k: String) -> Bool { m.range(withName: k).location != NSNotFound }
+            let said = n.substring(with: m.range)
+            if asked && (has("be") || t.contains("是不是")) { continue } // “1月11日是日本的公共假期吗”
+            if has("be"), !has("plan"), !Holiday.mentioned(in: said), Holiday.place(in: said) == nil { continue } // “1/5到1/8是假期”，可能是自己休假
+            switch (has("plan"), has("no")) {
+            case (false, false): on = true; turn = turn || !has("be"); place = Holiday.place(in: said) ?? place
+            case (true, false), (false, true): off = true
+            case (true, true): break // “不是日程”，没说那是什么
+            }
+            rest += n.substring(with: NSRange(location: at, length: m.range.location - at)) + " "; at = NSMaxRange(m.range)
+        }
+        return on || off ? (on, turn, place, rest + n.substring(from: at)) : nil
+    }
+    /// 只说了“它”“这几天”“刚才那条”，没说是什么事
+    static func isVague(_ t: String) -> Bool { !swap(vague, t) { _ in "" }.contains(where: \.isLetter) }
+    private static let vague = re("请|麻烦|帮我|给我|替我|重新|直接|[把将]|它们?|[这那](?:[几些]?[天个条件]|段时间|些?日子|些)?|刚才?|刚|上面|前面|[个条]|添加|加上?|[改换变]|一下|应该|其实|[就也都]|全部?|不对|错了|[吧了啊哦呢吗的是而要我想说能里中]|谢谢你?|可以|好|行|日程|安排|行程|删[掉除]?|去掉|取消|\\b(?:it|this|that|these|those|them|please|make|mark|add|change|turn|set|instead|rather|can|could|you|the|events?|all|i|meant?|actually|no|sorry|should|be|is|are)\\b")
 }

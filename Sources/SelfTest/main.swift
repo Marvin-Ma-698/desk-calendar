@@ -221,6 +221,10 @@ await group("ai") { await aiTests() }
 await group("memory") { memoryTests() }
 await group("language") { languageTests() }
 await group("assistant") { await assistantTests() }
+await group("answers") { await answerTests() }
+await group("pictures") { await pictureTests() }
+await group("screenshots") { screenshotTests() }
+await group("process") { await processTests() }
 check(okSrv.seen.contains("json_schema") && okSrv.seen.contains("2026-10-21") && !okSrv.seen.contains(tmp.path), "claude request; no path leaked")
 let r1b = await scan(nil, r1.processed)
 check(r1b.files == 0, "processed skipped", r1b.files)

@@ -230,7 +230,7 @@ import UniformTypeIdentifiers
         func entry(_ i: Int, _ e: CalEvent) -> Chat.Entry { .init(id: i, title: e.title, start: e.start, end: e.end, allDay: e.allDay, place: e.location, locked: !e.editable, fresh: mine.contains(Self.item(e.id))) }
         var l = cal.events.filter { $0.end >= a && $0.start < b }
         if !local {
-            if l.count > 150 { l = Array(l.filter { !$0.isNote }.prefix(150)) }
+            if l.count > 150 { l = Array(l.filter { !$0.isNote || $0.editable }.prefix(150)) } // 自己加的假期留着，还可能要改
             let far = cal.events.filter { $0.start >= b }
             l += Chat(now: Date()).named(t, in: far.enumerated().map { entry($0.offset, $0.element) }).prefix(20).map { far[$0.id] }
         }
@@ -257,14 +257,19 @@ import UniformTypeIdentifiers
             case .add, .offer: if let e = event(x) { l.cards.append(add(e, from: x.mail.flatMap { n in a.mails.first { $0.id == n } }, ask: x.kind == .offer)) }
             case .change:
                 guard let old = find(x.event) else { continue }
-                let n = changed(old, x)
+                let n = changed(old, x); var m = n; m.title = old.title
                 if n == old { l.text += (l.text.isEmpty ? "" : "\n") + L("“\(old.title)”已经是这样了。") }
+                else if m == old, let h = old.holiday, h == n.holiday { // “日本元旦放假”和“日本假期：元旦”是一回事，不用改，也就没有要确认的
+                    let t = L("“\(h.name)”已经标成公共假期了。"); l.text = a.actions.count == 1 || l.text.isEmpty ? t : l.text + "\n" + t
+                }
                 else { l.cards.append(old.editable ? Card(kind: .change, old: old, new: n, note: overlap(n) ?? (old.recurring ? L("这是重复的日程，只改这一次") : nil)) : Card(kind: .change, state: .skipped, old: old, note: L("这条在只读的日历里，改不了"))) }
             case .delete:
                 guard let old = find(x.event) else { continue }
                 l.cards.append(old.editable ? Card(kind: .delete, old: old, note: old.recurring ? L("这是重复的日程，只删这一次") : nil) : Card(kind: .delete, state: .skipped, old: old, note: L("这条在只读的日历里，删不了")))
             }
         }
+        // 把一条日程换成假期时，有的模型会说“加一条，再删一条”：上面已经合成了改，不能再删掉它
+        let turned = Set(l.cards.filter { $0.kind == .change }.map(\.old!.id)); l.cards.removeAll { $0.kind == .delete && turned.contains($0.old!.id) }
         if l.text.isEmpty && l.cards.isEmpty && l.events.isEmpty { l.text = l.mails.isEmpty ? L("没有看懂，换个说法试试？") : L("找到了这几封：") }
         lines.append(l)
     }
@@ -305,6 +310,10 @@ import UniformTypeIdentifiers
         guard cal.access == .granted else { return Card(kind: .add, new: e, note: L("要先允许访问日历")) }
         cal.ensure(e.start)
         if (e.allDay ? c.date(byAdding: .day, value: 1, to: e.end)! : e.end) <= Date() { return Card(kind: .add, new: e, note: L("这个时间已经过去了，还要加吗？")) }
+        // 要加的是公共假期，而同样这几天已经当作日程加过（“元旦放假”），或者这个假期已经有了、只是到哪天不一样：改那一条，不再加一条
+        if let h = e.holiday, let old = cal.on(e.start).first(where: { $0.editable && $0.allDay && $0.start == e.start && ($0.holiday == nil ? $0.end == e.end && Holiday.said($0.title) != nil : $0.holiday == h && $0.end != e.end) }) {
+            var n = old; n.title = e.title; n.end = e.end; return Card(kind: .change, old: old, new: n)
+        }
         let x = Candidate(title: e.title, start: e.start, end: e.end, allDay: e.allDay, location: e.location, notes: e.notes, kind: .mail, sourceKey: "", sourceTitle: "", sourceLink: "", snippet: "", lowConfidence: false)
         switch Cleanup.match(x, in: model.existing) {
         case .same(let id): return Card(kind: .add, state: .had, new: cal.events.first { $0.id == id })

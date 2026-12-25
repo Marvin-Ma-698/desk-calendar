@@ -770,6 +770,23 @@ private final class Napper: NSObject, NSApplicationDelegate {
     c = await say("改它", { j in AssistantAnswer("", [.init(.change, event: id(j, "晚饭"), start: at(0, 20))]) }); a.skip(card()); check(card().state == .skipped && on("晚饭")[0].start == at(0, 19), "no means no", card())
     c = await say("改它", { j in AssistantAnswer("", [.init(.change, event: id(j, "晚饭"), start: at(0, 20))]) }); _ = cal.delete(on("晚饭")[0]); a.confirm(card()); check(card().state == .asking && card().failed != nil && on("晚饭").isEmpty, "an event deleted meanwhile is not brought back", card())
 
+    // 公共假期：先当作日程加过的，改那一条，不再加一条。改好以后每天都标着，没有色块
+    func off(_ t: String, _ z: Int) -> AssistantAnswer.Action { .init(.add, title: t, start: day(50), end: day(z), allDay: true) }
+    let days = (50...53).map(day)
+    c = await say("元旦放假", { _ in AssistantAnswer("", [off("元旦放假", 53), off("出差", 53)]) }); check(c.map(\.state) == [.done, .done] && cal.tiles(days).bars.count == 2, "days off are an event when nobody says where", c)
+    c = await say("作为公共假期添加", { j in AssistantAnswer("", [off("日本假期：元旦", 53), .init(.delete, event: id(j, "元旦放假"))]) })
+    check(c.map(\.kind) == [.change] && c[0].state == .asking && c[0].old?.title == "元旦放假" && on("日本假期：元旦").isEmpty, "the event becomes the holiday, and no second one is added", c)
+    a.confirm(card()); var t = cal.tiles(days); check(on("元旦放假").isEmpty && on("日本假期：元旦").map { [$0.start, $0.end] } == [[day(50), day(53)]] && t.marks.allSatisfy { $0.names == ["元旦"] && $0.place == "日本假期" } && t.bars.map(\.e.title) == ["出差"], "every day of it is marked, without a block", t)
+    a.undo(card()); check(on("元旦放假").count == 1 && on("日本假期：元旦").isEmpty, "undo makes it an event again", on("元旦放假"))
+    c = await say("改成公共假期", { j in AssistantAnswer("", [.init(.change, event: id(j, "元旦放假"), title: "日本假期：元旦")]) }); a.confirm(card())
+    c = await say("再说一遍", { j in AssistantAnswer("请确认修改。", [.init(.change, event: id(j, "日本假期：元旦"), title: "日本元旦放假")]) }); check(c.isEmpty && a.lines.last!.text == "“元旦”已经标成公共假期了。", "says so when it already is one", a.lines.last!.text)
+    c = await say("再加一次", { _ in AssistantAnswer("", [off("日本元旦放假", 53)]) }); check(c.map(\.state) == [.had] && on("日本元旦放假").isEmpty, "a holiday is there only once", c)
+    c = await say("多放一天", { _ in AssistantAnswer("", [off("日本假期：元旦", 54)]) }); check(c.map(\.kind) == [.change] && c[0].new?.end == day(54), "a longer holiday changes the one that is there", c)
+    c = await say("改回日程", { j in AssistantAnswer("", [.init(.change, event: id(j, "日本假期：元旦"), title: "元旦放假（日本）")]) }); a.confirm(card()); t = cal.tiles(days); check(t.bars.count == 2 && t.marks.allSatisfy { !$0.isOff }, "and back to an event with a block", t)
+    // 自己在日历里写的“日本元旦放假”也一样
+    var mine = on("元旦放假（日本）")[0]; mine.title = "日本元旦放假"; cal.save(mine); t = cal.tiles(days); check(t.marks.allSatisfy { $0.names == ["元旦"] } && t.bars.map(\.e.title) == ["出差"], "a title that names the country and the holiday is enough", t)
+    for x in on("日本元旦放假") + on("出差") { _ = cal.delete(x) }
+
     // 删
     c = await say("删掉两条", { j in AssistantAnswer("要删哪些？", [.init(.delete, event: id(j, "读书会")), .init(.delete, event: id(j, "期末考试"))]) })
     check(c.count == 2 && !on("读书会").isEmpty && a.lines.last!.text == "要删哪些？", "deleting asks first", c); let exam = on("期末考试")[0]

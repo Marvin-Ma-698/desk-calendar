@@ -279,7 +279,9 @@ public enum Cleanup {
 
     /// 日历里的一条日程，只留比较要用的
     public struct Existing { public var id: String, title: String, notes: String, start: Date, end: Date, allDay: Bool
-        public init(id: String, title: String, notes: String, start: Date, end: Date, allDay: Bool) { self.id = id; self.title = title; self.notes = notes; self.start = start; self.end = end; self.allDay = allDay } }
+        /// 只读的：是哪个日历里的
+        public var calendar: String
+        public init(id: String, title: String, notes: String, start: Date, end: Date, allDay: Bool, calendar: String = "") { self.id = id; self.title = title; self.notes = notes; self.start = start; self.end = end; self.allDay = allDay; self.calendar = calendar } }
     /// none：日历里没有；same：已经有了；moved：同一个航班或车次，但时间不一样；busy：同一时刻有别的安排，说不准是不是同一件
     public enum Match: Equatable { case none, same(String), moved(String), busy(String) }
 
@@ -292,11 +294,13 @@ public enum Cleanup {
         let number = trip ? c.notes.split(separator: " ").first.map(String.init).flatMap { $0.count >= 3 && $0.contains(where: \.isNumber) ? $0 : nil } : nil
         var other: String?
         // 同一天的公共假期、节气和你在那天的安排不是一件事：“春分の日”和“春分”，“元旦”和“元旦回家”
-        let day = c.allDay ? Holiday.of(c.title, readOnly: false) : nil
+        let day = c.allDay ? Holiday.of(c.title, readOnly: false) : nil, land = day == nil ? nil : Holiday.stated(c.title)
+        /// 新的写明了是日本的假期，中国那天同名的就不是它
+        func abroad(_ e: Existing, _ h: Holiday) -> Bool { let p = Holiday.of(e.title, readOnly: true, calendar: e.calendar)?.place ?? h.place; return land != nil && land != .other && p != .other && land != p }
         for e in events where e.allDay == c.allDay && abs(e.start.timeIntervalSince(c.start)) < 60 {
             if c.allDay {
                 let there = Holiday.of(e.title, readOnly: true)
-                if day != nil || there != nil { if let day, let there, day.work == there.work, sameThing(day.name, there.name) { return .same(e.id) }; continue }
+                if day != nil || there != nil { if let day, let there, day.work == there.work, sameThing(day.name, there.name), !abroad(e, there) { return .same(e.id) }; continue }
             }
             if !e.title.isEmpty && (e.title.localizedCaseInsensitiveContains(c.title) || c.title.localizedCaseInsensitiveContains(e.title) || sameThing(e.title, c.title)) { return .same(e.id) }
             if let n = number, (e.title + e.notes).replacingOccurrences(of: " ", with: "").localizedCaseInsensitiveContains(n) { return .same(e.id) }

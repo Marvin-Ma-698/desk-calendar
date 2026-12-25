@@ -85,7 +85,7 @@ struct Jump: Equatable { let id = UUID(); var date: Date; var mode: ViewMode }
             return true
         }.sorted { $0.start < $1.start }
     }
-    var existing: [Cleanup.Existing] { calendar.events.map { .init(id: $0.id, title: EventNames.canonical($0.title), notes: $0.notes, start: $0.start, end: $0.end, allDay: $0.allDay) } }
+    var existing: [Cleanup.Existing] { calendar.events.map { .init(id: $0.id, title: EventNames.canonical($0.title), notes: $0.notes, start: $0.start, end: $0.end, allDay: $0.allDay, calendar: $0.source) } }
     /// 这一周里自动加入、还在日历上、还没过去的，新加的在前
     var added: [Candidate] {
         let t = Calendar.current.startOfDay(for: Date()), week = Date().addingTimeInterval(-7 * 86400)
