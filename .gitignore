@@ -1,0 +1,5 @@
+.build/
+dist/
+.DS_Store
+# 只在自己电脑上用的部分，见 Sources/Core/Extra.swift · Parts that stay on your own computer
+Sources/*/Local/

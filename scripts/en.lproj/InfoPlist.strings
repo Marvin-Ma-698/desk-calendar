@@ -1,0 +1,6 @@
+"CFBundleName" = "Desk Calendar";
+"CFBundleDisplayName" = "Desk Calendar";
+"NSCalendarsFullAccessUsageDescription" = "Shows your events on the desktop and saves the changes you make.";
+"NSDesktopFolderUsageDescription" = "Finds events in the documents on your desktop. It only reads them.";
+"NSDocumentsFolderUsageDescription" = "Finds events in your Documents folder. It only reads the files.";
+"NSDownloadsFolderUsageDescription" = "Finds events in your Downloads folder. It only reads the files.";

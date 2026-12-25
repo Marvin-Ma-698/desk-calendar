@@ -1,0 +1,6 @@
+"CFBundleName" = "桌面日程";
+"CFBundleDisplayName" = "桌面日程";
+"NSCalendarsFullAccessUsageDescription" = "用来在桌面显示你的日程，并保存你做的修改。";
+"NSDesktopFolderUsageDescription" = "用来从桌面上的文档里找出日程。只读取，不修改。";
+"NSDocumentsFolderUsageDescription" = "用来从“文稿”里的文档找出日程。只读取，不修改。";
+"NSDownloadsFolderUsageDescription" = "用来从“下载”里的文档找出日程。只读取，不修改。";
