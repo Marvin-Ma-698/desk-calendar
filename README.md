@@ -43,7 +43,7 @@ The interface is available in English and Simplified Chinese (Settings → Appea
 
 ## Install
 
-You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required.
+You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`); Xcode is not required. The app was written and tested on macOS 27. It also builds with the macOS 15 SDK, but it has not been run on older systems yet, so please report problems there.
 
 ```sh
 git clone https://github.com/Marvin-Ma-698/desk-calendar.git

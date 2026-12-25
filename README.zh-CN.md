@@ -43,7 +43,7 @@
 
 ## 安装
 
-需要 macOS 14 或更新的系统，和苹果的命令行工具（`xcode-select --install`），不需要 Xcode。
+需要 macOS 14 或更新的系统，和苹果的命令行工具（`xcode-select --install`），不需要 Xcode。这个 app 是在 macOS 27 上写的、测的；用 macOS 15 的 SDK 也能编译，但还没有在旧系统上实际运行过，遇到问题请提 issue。
 
 ```sh
 git clone https://github.com/Marvin-Ma-698/desk-calendar.git
