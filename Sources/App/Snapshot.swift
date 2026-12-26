@@ -42,7 +42,7 @@ import SwiftUI
     Skin.sketch = true; if let dir { try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
     let m = AppModel(demo: true), english = Language.now == .en, wait = dir == nil ? 0.15 : 0.6; var left: [String] = [], drawn = 0
     // 这几张用的示例内容本来就是中文的
-    let own = ["ai-many", "ai-four", "pop-spaces", "xmas-spaces", "pop-memory-ask", "xmas-memory", "inbox-why", "rest-", "tones", "desk-plan", "xmas-plan", "chat-list", "chat-switched", "chat-busy", "desk-busy", "busy-"]
+    let own = ["ai-many", "ai-four", "pop-spaces", "xmas-spaces", "pop-memory-ask", "xmas-memory", "inbox-why", "rest-", "tones", "icons", "desk-plan", "xmas-plan", "chat-list", "chat-switched", "chat-busy", "desk-busy", "busy-"]
     if english { NSApp.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true as NSNumber, with: "AXEnhancedUserInterface" as NSString) }
     func inspect(_ name: String, _ v: NSView) {
         drawn += 1; guard english, !own.contains(where: name.hasPrefix) else { return }
@@ -249,6 +249,23 @@ import SwiftUI
             }
         }.padding(16))
     }
+    // 所有的图标：日历上那么大的、列表里的，和最小的
+    for x in Theme.allCases { for dark in [false, true] {
+        Ink.theme = x
+        shot("icons" + (x == .xmas ? "-xmas" : "") + (dark ? "-dark" : ""), CGSize(width: 1180, height: 760), dark: dark, LazyVGrid(columns: Array(repeating: GridItem(.fixed(108), spacing: 8), count: 10), spacing: 8) {
+            ForEach(Array(EventKind.all.enumerated()), id: \.offset) { _, e in
+                let l = Look(e, .teal)
+                HStack(spacing: 6) { Glyph(e.icon!, 9.5); Badge(look: l, size: 20); Spacer(minLength: 0); Glyph(e.icon!, 14, widest: 22) }.foregroundStyle(l.text).padding(.horizontal, 9).frame(height: 46).background(RoundedRectangle(cornerRadius: 11).fill(l.color))
+            }
+        }.padding(16))
+    } }
+    let chores = ["看牙医", "取快递", "做实验", "理发", "买菜", "搬家", "看电影", "写论文", "健身", "打疫苗", "去银行", "洗衣服", "修电脑", "接孩子"]
+    for x in Theme.allCases {
+        Ink.theme = x; let r = AppModel(demo: true); for e in r.calendar.events where !e.isNote { _ = r.calendar.delete(e) }
+        for (d, t) in chores.enumerated() { var e = r.calendar.blank(at: Calendar.current.startOfDay(for: today).addingTimeInterval(Double(d + 1) * 86400 + 10 * 3600)); e.title = t; r.calendar.save(e) }
+        shot("icons-month-" + x.rawValue, screen, dark: true, desk(r).environmentObject(r).environment(\.skin, Skin(theme: x, tint: .of(x == .plain ? "purple" : "ink"), clear: 0.655, tile: Skin.follow(0.655, x), night: true)), on: r)
+    }
+    Ink.theme = .plain
     // 排得很满的两周，检查卡片不会超出屏幕
     for d in 0..<14 { for h in 0..<9 {
         let t = Calendar.current.date(byAdding: .day, value: d, to: Calendar.current.startOfDay(for: today))!.addingTimeInterval(Double(9 + h) * 3600 + 900)

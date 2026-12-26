@@ -193,6 +193,10 @@ struct LocalChat {
 
     private static let hello = Chat.re("^(?:你好|您好|嗨|在吗|早上好|下午好|晚上好|hi|hello|hey|good (?:morning|afternoon|evening))[呀啊吗]?[！!。.~？? ]*$"), thanks = Chat.re("^(?:谢谢|多谢|感谢|辛苦了|thanks?|thank you|ありがとう).{0,8}$")
     private static let able = Chat.re("(?:能|会|可以)(?:做|干|帮我做?)?(?:什么|啥)|怎么用|^(?:帮助|help)[?？! ]*$|\\bwhat (?:can|do) you do\\b|\\bhow does (?:this|it) work\\b|\\bhow do i use\\b")
+    /// 问颜色和图标，或者想换一个：“看牙能不能单独换个颜色和图标”“补牙怎么没有图标”“把组会改成红色”
+    fileprivate static let paints = Chat.re("(?:换|改|变|设(?!计)|调|选|标|加|给|没|缺|少|能|可以|怎么|为什么|什么|哪).{0,14}(?:图标|颜色|配色)|(?:图标|颜色|配色).{0,12}(?:换|改|变|设|调|选|没|错|不对|单独|吗|[?？])|(?:[换改变标]成|设成|设为).{0,2}[红橙黄绿蓝紫粉青灰黑白]色|\\b(?:change|set|choose|pick|give|make|different|own|which|what|why|no|missing)\\b.{0,40}\\b(?:icons?|colou?rs?)\\b|\\b(?:icons?|colou?rs?)\\b.{0,20}\\b(?:change|different|missing|wrong)\\b")
+    private static let wonders = Chat.re("能不能|可不可以|能否|可以.*[吗?？]|怎么|为什么|[?？]|吗$|\\b(?:can|could|why|which|what)\\b")
+    static var paint: String { L("颜色和图标是看名字自动给的，不用设置：看病是绿色和医院，坐飞机是蓝色和飞机，取快递、理发这些也各有图标。没有图标的，把名字写具体些再试试。整个日历的颜色在“外观”里改。") }
     /// 打招呼、道谢、问能做什么
     private static func smallTalk(_ t: String) -> AssistantAnswer? {
         Chat.has(hello, t) ? AssistantAnswer(L("你好。\(help)")) : Chat.has(thanks, t) ? AssistantAnswer(L("不客气。")) : Chat.has(able, t) ? AssistantAnswer(help) : nil
@@ -243,6 +247,7 @@ struct LocalChat {
         if let last = j.schedule.last(where: \.fresh), let rest = Chat.correction(t), let x = c.change("改到" + rest, last) { return AssistantAnswer("", [action(x, last)]) }
         if let a = marked(t) { return a }
         let wish = c.intent(t), said = j.turns.last { $0.mine }?.text ?? "", asked = j.turns.last.flatMap { $0.mine ? nil : $0.text } ?? ""
+        if Chat.has(Self.paints, t), wish != .add || Chat.has(Self.wonders, t) { return AssistantAnswer(Self.paint) }
         // 要查邮件
         if c.asksMail(t) {
             if j.boxes.isEmpty { return AssistantAnswer(j.mailOff ? L("现在不能查邮件：设置的“AI 助手”里关掉了。") : L("还没有连接邮箱。在“管理邮箱”里添加以后，就能替你查邮件了。")) }
@@ -528,6 +533,7 @@ struct CloudChat {
     - change: "event" is the number in the schedule. Give only what changes and null for the rest; when an event moves, give both start and end and keep its length.
     - delete: "event" is the number in the schedule.
     - title: keep the user's own words when they name it. Otherwise a short action in \(Language.now == .en ? "English" : "Simplified Chinese"), the language of their calendar, and then the name exactly as the source writes it, without date or time, for example \(titles).
+    - colours and icons: the app picks both from the words in the title, and nobody can set them by hand. Trips, deadlines, classes and study, interviews and exams, meetings, food and leisure, and everything medical each have their own colour; errands and chores keep the colour of their calendar. The icon says more exactly what it is, for example a hospital for dentists, doctors and check-ups, a syringe for vaccinations, a parcel for deliveries, scissors for a haircut. So never put an emoji in a title to tell events apart. When the user asks for a colour or an icon, say in one sentence that such events get it by themselves. The schedule then says in brackets what each event shows now: when a fitting icon is there, tell them so and change nothing; only for an event with no icon, offer a clearer title.
     - public holidays: an all-day event whose title is \(holidays) is not shown as something to do: the app marks its days with “\(L("休"))” and the name of the holiday. In the schedule it says (public holiday); when the user asks to mark such an event as one, tell them that it already is and do not change it. Use such a title when the user says that days are a public holiday or that a country is off, with only the name of the holiday after the colon and one event for days in a row. When the days are already in the schedule as an ordinary event, change its title this way and do not add another one. To make it an ordinary event again, change its title to one like "\(Holiday.undone(Holiday.title(L("元日", en: "Marine Day"), .japan)))". The user's own leave and trips, and days off of their company or school, are ordinary events.
     - start, end: local time at the place, YYYY-MM-DDTHH:MM. Never invent a date. A bare "3点" means the afternoon unless the context says otherwise. Use null for end when it is not given.
     - all_day: true when no time of day is given; then use T00:00 and, for several days, the last day as end.
@@ -556,11 +562,14 @@ struct CloudChat {
     }
 
     /// 发给模型的话：现在几点、接下来三周哪天是周几、日历里的安排、前面说过的、这次说的
+    /// 问图标、颜色的时候，告诉它每一条现在是什么样，免得为了图标去改名字
+    private static func look(_ t: String) -> String { let k = EventKind.of(t); return k.icon.map { " [icon \($0), \(k.tone == .plain ? "the colour of its calendar" : "the colour for \(k.tone)")]" } ?? " [no icon]" }
     func prompt(_ seen: String?) -> String {
+        let paints = Chat.has(LocalChat.paints, j.text)
         let cal = Calendar.current, f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd EEE"
         let days = (0..<21).map { f.string(from: cal.date(byAdding: .day, value: $0, to: j.now)!) }.joined(separator: ", ")
         f.dateFormat = "yyyy-MM-dd HH:mm EEEE"
-        var s = "Now: \(f.string(from: j.now)), time zone \(j.home).\nNext days: \(days).\n\nSchedule (number, time, title):\n" + (j.schedule.isEmpty ? "(empty)" : j.schedule.map { c.line($0, id: true) }.joined(separator: "\n"))
+        var s = "Now: \(f.string(from: j.now)), time zone \(j.home).\nNext days: \(days).\n\nSchedule (number, time, title):\n" + (j.schedule.isEmpty ? "(empty)" : j.schedule.map { c.line($0, id: true) + (paints ? Self.look($0.title) : "") }.joined(separator: "\n"))
         if !j.turns.isEmpty { s += "\n\nEarlier in this conversation:\n" + j.turns.suffix(12).map { ($0.mine ? "User: " : "You: ") + $0.text }.joined(separator: "\n") }
         if let seen { s += "\n\nText recognised in the user's pictures:\n\"\"\"\n\(seen.prefix(8000))\n\"\"\"" }
         if let post { s += "\n\n" + letters(post) }

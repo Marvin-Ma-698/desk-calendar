@@ -1,5 +1,5 @@
 import AppKit
-import Core
+@testable import Core
 
 func day(_ s: String) -> Date { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"; return f.date(from: s.count > 10 ? s : s + " 00:00")! }
 
@@ -54,19 +54,137 @@ func monthTests(_ check: (Bool, String, Any) -> Void) {
     }
     check(ok, "tiles: random weeks never overlap and lose nothing", "")
 
-    // 按标题分类
-    for (s, tone, icon) in [("坐飞机去巴黎", .travel, "airplane"), ("Flight to Paris", .travel, "airplane"), ("坐新干线去东京", .travel, "tram.fill"), ("坐大巴去东京", .travel, "bus.fill"), ("住札幌示例ホテル", .travel, "bed.double.fill"), ("暑假旅行", .travel, "suitcase.fill"),
-                            ("截止：企画書の提出", .due, "flag.fill"), ("作品提出日", .due, "flag.fill"), ("交作业", .due, "flag.fill"), ("Report due", .due, "flag.fill"), ("报名期限", .due, "flag.fill"),
-                            ("上课：都市環境特論 第3回", .study, "book.closed.fill"), ("第４回 講演", .study, "book.closed.fill"), ("建筑史课", .study, "book.closed.fill"), ("ゼミ", .study, "book.closed.fill"),
-                            ("卒業論文発表会", .stage, "mic.fill"), ("期末考试", .stage, "graduationcap.fill"), ("面试：示例科技", .stage, "briefcase.fill"), ("论文答辩", .stage, "graduationcap.fill"), ("入职：示例公司", .stage, "building.2.fill"), ("入职培训", .study, "book.closed.fill"), ("加入社团", .plain, nil),
-                            ("组会", .meet, "person.2.fill"), ("和小林讨论海报", .meet, "person.2.fill"), ("学会（札幌）", .meet, "person.3.fill"), ("Project meeting", .meet, "person.2.fill"),
-                            ("看牙医：示例歯科医院", .health, "cross.case.fill"), ("体检", .health, "cross.case.fill"), ("和朋友吃饭", .life, "fork.knife"), ("看演唱会：示例乐队", .life, "ticket.fill"), ("妈妈生日", .life, "gift.fill"),
-                            ("搬家看房", .plain, nil), ("交房租", .plain, nil), ("住民票を取りに行く", .plain, nil), ("バスケ", .plain, nil), ("busy", .plain, nil), ("收快递：示例商店", .plain, nil), ("", .plain, nil)] as [(String, EventKind.Tone, String?)] {
-        let k = EventKind.of(s); check(k.tone == tone && k.icon == icon, "kind: " + s, k)
+    // 按标题分类：颜色、图标，和该认出来的标题
+    let kinds = """
+    due flag.fill 截止：企画書の提出|作品提出日|交作业|交毕业论文初稿|Report due|报名期限
+    health hospital 🦷 洗牙|拔牙|补牙|洗牙|牙疼|看牙医：示例歯科医院|体检|看医生|皮肤科复诊|挂号|做胃镜|抜歯|皮膚科の予約|整形外科でリハビリ|看甲状腺结节|Dentist|Doctor's appointment|root canal
+    health syringe.fill 打疫苗|抽血|打退烧针|インフルエンザワクチン|Flu shot
+    health pills.fill 取药|买感冒药|薬局に行く|Pick up prescription
+    health eyeglasses 配眼镜|コンタクトを買う|New glasses
+    health drop.fill 献血|Blood donation
+    health pawprint.fill 带猫去宠物医院|犬の健康診断|Vet
+    travel airplane 坐飞机去巴黎|去机场接妈妈|Flight to Paris|飞东京
+    travel tram.fill 坐新干线去东京|买火车票|Train to Kyoto
+    travel bus.fill 坐大巴去东京|夜行バス
+    travel ferry.fill 坐船去岛上|フェリー乗船
+    travel bed.double.fill 住札幌示例ホテル|🏨 住示例酒店|机场旁边的酒店入住|Hotel check-in
+    travel car.fill 自驾去海南|レンタカーを借りる|Taxi to the station
+    travel suitcase.fill 暑假旅行|葡萄牙旅行|出差|收拾行李|Pack for the trip
+    travel binoculars.fill 参观老城区|3月見学会|City tour
+    stage briefcase.fill 面试：示例科技|一次面接|Job interview
+    stage graduationcap.fill 期末考试|论文答辩|大学院入試|毕业典礼|卒業式|Math quiz
+    stage mic.fill 卒業論文発表会|项目进度汇报|プレゼン|Keynote
+    stage building.2.fill 入职：示例公司|入社日|First day at work
+    study backpack.fill 开学|入学式|Back to school
+    study book.closed.fill 上课：都市環境特論 第3回|細胞工学 第3回|第４回 講演|建筑史课|西班牙语课|中医讲座|ゼミ|入职培训|示例工作坊 workshop
+    study book.fill 看文献|論文を読む|Journal club
+    study flask.fill 做实验|核磁测样|細胞培養|PCR|Lab work
+    study chart.bar.fill 分析数据|データ整理|Data analysis
+    study pencil.line 写论文|レポート作成|改PPT|做海报|设计图标|Write essay
+    study books.vertical.fill 图书馆自习|背单词|図書館で勉強|Study at the library
+    meet briefcase.fill 会社説明会|招聘会|Career fair
+    meet person.2.fill 组会|约会议室|和小林讨论海报|见导师|和小林过一遍方案|Project meeting|lab meeting
+    meet person.3.fill 学会（札幌）|行业峰会|Annual conference
+    meet video.fill 飞书会议|オンライン会議|Zoom sync
+    meet phone.fill 给妈妈打电话|電話する|Call Tom
+    life fork.knife 和朋友吃饭|火锅|超大寿司|焼肉|Lunch with Tom
+    life cup.and.saucer.fill 喝咖啡|カフェ巡り|Coffee with Tom
+    life wineglass.fill 去居酒屋|威士忌品鉴|飲み会|Happy hour
+    life frying.pan.fill 做红烧肉|お菓子作り|Baking
+    life birthday.cake.fill 妈妈生日|誕生日|Tom's birthday
+    life gift.fill 给小王挑礼物|誕生日プレゼントを買う|圣诞节|Birthday gift
+    life party.popper.fill 同学聚会|送別会|New Year's Eve party
+    life heart.fill 约会|小林的婚礼|デート|Wedding
+    life popcorn.fill 看电影|映画|Movie night
+    life music.mic 看演唱会：示例乐队|唱歌|ライブ|Karaoke
+    life music.note 练琴|钢琴课|吹奏楽の練習|Band practice
+    life theatermasks.fill 看话剧|落語|Musical
+    life photo.artframe 看展|去博物馆|美術館|Exhibition
+    life dice.fill 剧本杀|打麻将|Board games
+    life gamecontroller.fill 打游戏|ゲーム|Gaming
+    life camera.fill 拍证件照|写真撮影|Photo shoot
+    life tent.fill 露营|キャンプ|Camping
+    life fireworks 看烟花|花火大会
+    life pawprint.fill 去动物园|水族館|Zoo
+    life ticket.fill 去游乐园|文化祭|Festival tickets
+    life sailboat.fill 划船|カヤック|Sailing
+    life sun.horizon.fill 看日出|初日の出|Sunset
+    life moon.stars.fill 看流星雨|お月見|Stargazing
+    life wind 跳伞|スカイダイビング|Skydiving
+    life beach.umbrella.fill 去海边|潜水|Beach day
+    life bathtub.fill 泡温泉|サウナ|Onsen
+    life dumbbell.fill 健身|ジム|Gym
+    life figure.run 晨跑|跑步五公里|マラソン|Marathon
+    life figure.pool.swim 游泳|プール|Swimming
+    life figure.skiing.downhill 滑雪|スキー|Ski
+    life snowflake 滑冰|スケート|Ice skating
+    life figure.climbing 攀岩|ボルダリング|Climbing
+    life figure.hiking 爬山|登山|Hiking
+    life basketball.fill 打篮球|バスケ|Basketball
+    life soccerball 足球赛|サッカー|Soccer
+    life tennis.racket 打网球|テニス|Tennis
+    life figure.badminton 羽毛球|バドミントン|Badminton
+    life figure.table.tennis 打乒乓球|卓球|Ping-pong
+    life volleyball.fill 打排球|バレーボール|Volleyball
+    life baseball.fill 棒球|野球|Baseball
+    life figure.golf 高尔夫|ゴルフ|Golf
+    life figure.bowling 保龄球|ボウリング|Bowling
+    life figure.martial.arts 打拳击|カラテ|Judo
+    life bicycle 骑行|サイクリング|Cycling
+    life figure.dance 练舞|ダンス|Dancing
+    life figure.mind.and.body 瑜伽|按摩|ヨガ|Massage
+    life trophy.fill 看比赛|試合|Tournament
+    life fish.fill 去钓鱼|釣り|Fishing
+    life paintpalette.fill 学画画|陶芸|Pottery
+    life tv.fill 追剧|アニメ|Watch TV
+    life book.fill 读书会|読書|Book club
+    life tree.fill 去公园散步|お花見|Picnic
+    plain laptopcomputer 写代码|リリース作業|Deploy
+    plain figure.and.child.holdinghands 接孩子放学|保育園の面談|School run
+    plain leaf.fill 扫墓|浇花|お墓参り|Water the plants
+    plain hands.and.sparkles.fill 初詣|去寺庙祈福|Church
+    plain pawprint.fill 遛狗|ペットの世話|Feed the cat
+    plain scissors 理发|剪头发|美容院|Haircut
+    plain paintbrush.pointed.fill 做美甲|ネイル|Manicure
+    plain person.text.rectangle.fill 办签证|更新驾照|パスポート申請|Passport renewal
+    plain building.columns.fill 住民票を取りに行く|去市役所|City hall
+    plain signature 签合同|契約更新|Sign the lease
+    plain shippingbox.fill 收快递：示例商店|取快递|荷物の受け取り|Pick up parcel
+    plain envelope.fill 去邮局|写邮件|寄挂号信|年賀状|Post office
+    plain box.truck.fill 搬家看房|引っ越し|Moving day
+    plain house.fill 看房|内見|Apartment viewing
+    plain car.fill 洗车|車検|Oil change
+    plain wrench.and.screwdriver.fill 修电脑|换门锁|エアコン修理|Plumber
+    plain washer.fill 洗衣服|洗濯|Laundry
+    plain trash.fill 倒垃圾|ゴミ出し|Take out the trash
+    plain bubbles.and.sparkles.fill 大扫除|掃除|Clean the kitchen
+    plain banknote.fill 交房租|去银行|家賃の振込|Pay rent
+    plain printer.fill 打印海报|コピー|Print posters
+    plain doc.text.fill 填表|投简历|履歴書を書く|Application form
+    plain bag.fill 逛家具店|买裤子|买运动鞋|デパート|Mall
+    plain cart.fill 买菜|牛乳を買う|スーパー|Grocery shopping
+    plain waveform 录音棚预约|Podcast
+    plain video.fill 直播|動画を撮る|Record vlog
+    plain hand.raised.fill 做志愿者|ボランティア|Volunteering
+    plain figure.wave 接朋友|見送り|Pick up Tom
+    plain briefcase.fill 值班|10日の出勤|バイト|Night shift
+    plain beach.umbrella.fill 请年假|有給|Day off
+    plain moon.zzz.fill 早点睡|昼寝|Nap
+    plain alarm.fill 早起|Wake up early
+    plain ticket.fill 活动：示例社团|イベント|Event
+    plain clock.fill 预约|予約|Appointment
+    """
+    var seen: [EventKind] = []
+    for row in kinds.split(separator: "\n") {
+        let x = row.split(separator: " ", maxSplits: 2).map(String.init), tone = EventKind.Tone(rawValue: x[0])
+        for s in x[2].split(separator: "|").map(String.init) { let k = EventKind.of(s); seen.append(k); check(k.tone == tone && k.icon == x[1], "kind: \(s) is \(x[1])", k) }
     }
+    let idle = EventKind.all.filter { !seen.contains($0) }; check(idle.isEmpty, "every icon has a title that gets it", idle)
+    // 看着像、其实不是的；说不清是什么的没有图标
+    for s in ["加入社团", "busy", "待定", "シラバス確認", "アップデート", "コードネームX", "忙", "メモ", "Third-party audit", "周日出发", "骑摩托车", ""] { let k = EventKind.of(s); check(k == EventKind(tone: .plain, icon: nil), "kind: \(s) has no icon", k) }
     for (s, w) in [("都市環境特論（応用編） 第3回", "都市環境特論 第3回"), ("学会（札幌）", "学会"), ("（未定）", "（未定）"), ("组会", "组会")] { check(EventKind.short(s) == w, "shorter name: " + s, EventKind.short(s)) }
     check(EventKind.session("都市環境特論 第3回").map { [$0.name, $0.turn] } == ["都市環境特論", "第3回"] && EventKind.session("第3回 講義") == nil && EventKind.session("组会") == nil, "the number of the session", EventKind.session("都市環境特論 第3回") as Any)
-    let missing = EventKind.icons.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
+    let missing = Set(EventKind.all.compactMap(\.icon)).filter { $0 != EventKind.hospital && NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
     check(missing.isEmpty, "every icon exists on this Mac", missing)
     for (s, tag, name) in [("截止：企画書の提出", "截止", "企画書の提出"), ("上课：都市環境特論 第3回", "上课", "都市環境特論 第3回"), ("坐飞机去巴黎", nil, "坐飞机去巴黎"), ("Zoom: sync", nil, "Zoom: sync"), ("安排 1：很长的名字", nil, "安排 1：很长的名字"), ("读书笔记整理：第三章", nil, "读书笔记整理：第三章"), ("截止：", nil, "截止：")] as [(String, String?, String)] {
         let q = EventKind.parts(s); check(q.tag == tag && q.name == name, "tag and name: " + s, q)

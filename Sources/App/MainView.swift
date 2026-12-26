@@ -199,7 +199,7 @@ struct TimeGrid: View {
                         let e = bars[b.item].e, l = e.look, old = e.over(Date()), off = e.holiday?.work == false, r = RoundedRectangle(cornerRadius: 7, style: .continuous)
                         // 节假日只用淡色，不和要做的事抢眼；公共假期是浅橙色加一道边
                         HStack(spacing: 5) {
-                            if !e.isNote, let i = l.icon { Image(systemName: i).font(9.5, .semibold) }
+                            if !e.isNote, let i = l.icon { Glyph(i, 9.5) }
                             Text(e.name).font(12, .semibold).lineLimit(1)
                             if let h = e.holiday { Spacer(minLength: 0); if w > 118 { Text(h.place(h.work)).font(11, .medium).lineLimit(1).fixedSize().opacity(0.8) } }
                         }
@@ -294,7 +294,7 @@ struct EventBlock: View {
         .foregroundStyle(old ? Ink.text.opacity(0.62) : l.text)
         .padding(.leading, thin ? 4 : 9).padding(.trailing, thin ? 2 : 5).padding(.vertical, h > 32 ? thin ? 4 : 6 : h > 24 ? 3 : 0)
         .frame(width: max(10, size.width), height: h, alignment: h > 24 ? .topLeading : .leading)
-        .overlay(alignment: .topTrailing) { if let icon { Image(systemName: icon).font(12, .semibold).foregroundStyle(old ? Ink.text.opacity(0.62) : l.text).padding(8) } }
+        .overlay(alignment: .topTrailing) { if let icon { Glyph(icon, 12, widest: 18).foregroundStyle(old ? Ink.text.opacity(0.62) : l.text).padding(8) } }
         .background { ZStack { Ink.card; l.color.opacity(old ? 0.2 : 1) } }
         .clipShape(RoundedRectangle(cornerRadius: min(10, h / 3), style: .continuous))
         .overlay(alignment: .bottom) {

@@ -156,8 +156,10 @@ public struct Chat {
     static func wantsAdd(_ t: String) -> Bool { has(order, t) }
     private static let plan = re("^(?:去|提?交|写(?!得)|买|开(?!心|玩笑)|见(?!笑)|约|参加|上课|考(?!虑|古)|面试|入职|离职|搬|体检|复诊|取|拿|寄|还(?!好|行|是|没|有|在|不)|修|办|签|预约|报名|报到|打电话|打扫|洗|剪|健身|跑步|出差|旅行|旅游|回国|回家|坐|飞|接(?!下来|着)|送|复习|聚餐|吃|约会|毕业|答辩|讲座|看(?!起来|来)|做(?!得|的))|^(?:submit|pay|buy|call|meet|visit|pick up|finish|write|book|dentist|interview|lunch|dinner|exam|flight|trip)\\b")
     /// 没说哪天，但听得出是一件要做的事
+    /// 提到了那件事，但不是要做：“补牙疼不疼”“论文怎么降重”“喜欢打篮球”
+    private static let chatter = re("怎么|怎样|如何|为什么|为啥|推荐|喜欢|讨厌|(.)不\\1|[疼痛](?:死|得|了|啊)*$|睡不着|坏了$|(?:好|太|真)(?:难|贵|慢|吃|看|玩|用)(?:了|啊|呀)*$|\\b(?:how|why|recommend|suggest|love|hate)\\b|(?<!['’]d |would )\\blike\\b")
     func isPlan(_ t: String) -> Bool {
-        let s = subject(t); return (2...40).contains(s.count) && !Self.has(Self.question, t) && !Self.has(Self.mood, s) && (Self.wantsAdd(t) || Self.has(Self.plan, s) || EventKind.of(s).tone != .plain)
+        let s = subject(t); return (2...40).contains(s.count) && !Self.has(Self.question, t) && !Self.has(Self.mood, s) && (Self.wantsAdd(t) || !Self.has(Self.chatter, t) && (Self.has(Self.plan, s) || EventKind.of(s).tone != .plain))
     }
     /// 话里说了哪一天。只说了几点的不算
     func namesDay(_ t: String) -> Bool { finder.pieces(in: plain(t, as: .change), reference: now).contains(where: \.isDay) }
@@ -212,11 +214,11 @@ public struct Chat {
         let text = turned(said), all = NSRange(location: 0, length: text.utf16.count), cut = [Self.moved, Self.rename].compactMap { $0.firstMatch(in: text, range: all)?.range.location }.min() ?? all.length
         let n = plain((text as NSString).substring(to: cut)) as NSString, hits = finder.find(in: n as String, reference: now)
         var keep = IndexSet(integersIn: 0..<n.length); hits.forEach { keep.remove(integersIn: $0.range.location..<NSMaxRange($0.range)) }
-        let words = Self.swap(Self.noise, keep.rangeView.map { n.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }.joined(separator: " ")) { _ in " " }, mine = Self.terms(words), kind = EventKind.of(words).icon
+        let words = Self.swap(Self.noise, keep.rangeView.map { n.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }.joined(separator: " ")) { _ in " " }, mine = Self.terms(words), kind = EventKind.of(words)
         let scored = list.compactMap { e -> (Double, Entry)? in
             var p = Double(Self.likeness(mine, Self.terms(e.title + " " + e.place))) * 1.5
             if p == 0, mine.contains(where: { $0.count == 1 && e.title.contains($0) }) { p = 1 }
-            if p == 0, kind != nil, EventKind.of(e.title).icon == kind { p = 1.5 } // “航班”和“坐飞机去……”
+            if p == 0, kind.icon != nil, EventKind.of(e.title) == kind { p = 1.5 } // “航班”和“坐飞机去……”
             if !hits.isEmpty { p += hits.contains { cal.isDate($0.start, inSameDayAs: e.start) } ? 3 : -4 }
             if hits.contains(where: { $0.hasTime && $0.start == e.start }) { p += 2 }
             if mine.isEmpty && hits.isEmpty { p = e.fresh ? 3 : 0 } else if e.fresh { p += 0.5 }
@@ -230,7 +232,7 @@ public struct Chat {
         let s = plain(text), n = s as NSString; var keep = IndexSet(integersIn: 0..<n.length); finder.find(in: s, reference: now).forEach { keep.remove(integersIn: $0.range.location..<NSMaxRange($0.range)) }
         let words = Self.swap(Self.noise, keep.rangeView.map { n.substring(with: NSRange(location: $0.lowerBound, length: $0.count)) }.joined(separator: " ")) { _ in " " }, mine = Self.terms(words)
         let l = list.map { (Self.likeness(mine, Self.terms($0.title + " " + $0.place)), $0) }, best = l.map(\.0).max() ?? 0
-        if best == 0 { return EventKind.of(words).icon.map { k in list.filter { EventKind.of($0.title).icon == k } } ?? [] }
+        if best == 0 { let k = EventKind.of(words); return k.icon == nil ? [] : list.filter { EventKind.of($0.title) == k } }
         return l.filter { $0.0 == best }.map(\.1)
     }
     private static let long = Language.allCases.reduce(into: [Language: DateFormatter]()) { let f = DateFormatter(); f.locale = $1.locale; f.dateFormat = $1 == .zh ? "M月d日（EEE）" : "EEE, MMM d"; $0[$1] = f }

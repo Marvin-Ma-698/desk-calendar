@@ -52,6 +52,17 @@ func assistantTests() async {
     says("明天三点和小王开会，地点在二楼", "add 和小王开会 12-25 15:00 @二楼")
     says("把明天的面试改到四点", "change#1 · 12-25 16:00~12-25 17:00")
     says("取消牙医", "delete#2 · -")
+    // 颜色和图标：看名字自动给的
+    for t in ["看牙能不能单独换个颜色和图标", "补牙怎么没有图标", "给补牙加个医院的图标", "把组会改成红色", "组会能不能换个颜色？", "周五的面试能不能换个颜色", "can I change the icon of an event?"] { says(t, "“\(LocalChat.paint)” ") }
+    says("明天买颜色笔", "add 买颜色笔 12-25"); says("设计图标", "““设计图标”是哪一天？比如“3月5日”“明天下午三点”。” ")
+    // 问图标的时候，联网的助手才看得到每一条现在是什么图标
+    func seen(_ t: String) -> String { CloudChat(AssistantJob(config: AssistantConfig(), key: nil, text: t, schedule: list, now: at)).prompt(nil) }
+    let icons = seen("牙医怎么没有图标"); check(icons.contains("[icon hospital, the colour for health]") && icons.contains("[icon airplane, the colour for travel]") && !seen("牙医是几点").contains("[icon"), "assistant: the model knows the icons when it is asked about them", icons)
+    // 提到了、但不是要做的事，不问是哪一天
+    for t in ["补牙疼不疼", "论文怎么降重", "牙疼", "我喜欢打篮球", "怎么做提拉米苏", "面试紧张怎么办", "推荐一家餐厅", "昨天的电影很好看", "I love hiking"] { says(t, "“?” ") }
+    says("我想学吉他", "““学吉他”是哪一天？比如“3月5日”“明天下午三点”。” "); do { let g = ask("I'd like to add lunch with Tom"); check(g.contains("是哪一天"), "assistant: “I'd like to add” still asks for the day", g) }
+    // 后一段只是个地点，还是同一件事；是另一件事的才分开
+    says("1月8日组会下午3点图书馆", "add 组会图书馆 01-08 15:00"); says("1月8日组会下午3点洗牙", "add 组会 01-08 | add 洗牙 01-08 15:00")
     says("删掉组会", "“找到 2 条，要删哪些？” delete#3 · - | delete#6 · -")
     says("组会改到下午两点", "“有 2 条都像，说的是哪一条？加上日期再说一遍就行。”  show[3, 6]")
     says("把滑雪改到周六", "“日历里没有找到这一条。可以告诉我它叫什么、在哪一天。” ")
@@ -227,6 +238,11 @@ func chatTrial(_ only: String?) async {
     for t in ["你好", "你能做什么", "我这周忙吗，给点建议", "帮我安排个时间写论文", "牙医之前我还有别的事吗", "谢谢", "Do I have anything on Monday morning?", "面试要准备什么"] where only == nil || t.contains(only!) {
         let s = Date(), a = try? await AssistantJob(config: config, key: nil, text: t, schedule: plans(), now: at).answer()
         print(String(format: "%@  %.1fs  ", t, Date().timeIntervalSince(s)) + (a.map(told) ?? "failed"))
+    }
+    // 颜色和图标：不能单独设，也不往名字里加表情
+    for (n, t) in [("图标1", "看牙能不能单独换个颜色和图标"), ("图标2", "给1月7日的补牙加个医院的图标"), ("图标3", "1月12日下午两点洗牙，要有图标")] where only == nil || n.contains(only!) {
+        let s = Date(), a = try? await AssistantJob(config: config, key: nil, text: t, schedule: plans() + [.init(id: 9, title: "补牙", start: d("2027-01-07 10:00"), end: d("2027-01-07 11:00"), allDay: false)], now: at).answer()
+        print(String(format: "%@ %@  %.1fs  ", n, t, Date().timeIntervalSince(s)) + (a.map(told) ?? "failed"))
     }
     // 公共假期：直接加；先当作日程加过的，改成假期；已经是的不用改；改回日程；自己休假和只是在问的
     func free(_ t: String) -> [Chat.Entry] { [.init(id: 9, title: t, start: day("2026-12-30"), end: day("2027-01-02"), allDay: true, fresh: true)] }

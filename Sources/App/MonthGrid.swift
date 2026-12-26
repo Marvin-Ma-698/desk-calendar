@@ -216,7 +216,7 @@ private struct EventTile: View {
                 if two {
                     Text(name).font(f * k, large ? .bold : .semibold).lineLimit(large ? min(3, Int((room - 17) / (f * 1.23))) : rows)
                     HStack(spacing: 4 * k) {
-                        if top == 0, let i = l.icon { Image(systemName: i).font(9.5 * k, .semibold) }
+                        if top == 0, let i = l.icon { Glyph(i, 9.5 * k) }
                         Text(when).font((large ? 12.5 : 11.5) * k, .medium).monospacedDigit().lineLimit(1)
                     }
                 } else {
@@ -231,7 +231,7 @@ private struct EventTile: View {
             }
             .foregroundStyle(ink).opacity(dim).padding(.horizontal, 10 * k).padding(.top, top).padding(.bottom, large ? 10 * k : top > 0 ? 5 * k : 0)
             .frame(width: size.width, height: size.height, alignment: large ? .topLeading : .leading)
-            .overlay(alignment: .topTrailing) { if top > 0, icon, let i = l.icon { Image(systemName: i).font(14 * k, .semibold).foregroundStyle(ink).opacity(dim).frame(height: top).padding(.trailing, 10 * k) } }
+            .overlay(alignment: .topTrailing) { if top > 0, icon, let i = l.icon { Glyph(i, 14 * k, widest: 22 * k).foregroundStyle(ink).opacity(dim).frame(height: top).padding(.trailing, 10 * k) } }
             .background { shape.fill(l.color.opacity(skin.alpha(past: past, today: dark))).overlay { if over { shape.fill(.white.opacity(0.14)) } }
                 // 透明以后靠一道边把色块撑起来，还是一眼能看到
                 .overlay { if skin.tile > 0.05 && !past { shape.inset(by: 0.5).stroke(l.color.opacity(min(1, skin.tile * 1.3)), lineWidth: 1) } }

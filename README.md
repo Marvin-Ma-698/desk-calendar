@@ -29,6 +29,8 @@ All pictures on this page show sample data.
 | --- | --- |
 | ![The assistant has added a dentist appointment from a picture and asks before it moves a meeting](docs/images/assistant-en.png) | ![The assistant answers when the workshop is and lists the two mails it read](docs/images/assistant-mail-en.png) |
 
+**You see at a glance what an event is.** Its colour and icon come from its title, in Chinese, Japanese or English, with nothing to set up. The dentist is green with a hospital, a flight is blue with a plane, a parcel gets a box and a haircut a pair of scissors. There are over a hundred icons.
+
 **Public holidays** in China and Japan are marked on the date itself, in a colour that no event uses, so they never look like something you have to do. If your calendar is missing one, tell the assistant "Japan New Year holiday Dec 30 to Jan 2".
 
 **It can look the way you like.** Light or dark, seven accent colours, transparent or frosted cards, larger or smaller text, and a Christmas theme. Text stays readable on a busy wallpaper, because its colour follows what shows through.

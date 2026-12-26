@@ -116,7 +116,8 @@ func searchTests() async {
     check(all.letters[0].mail.text.contains("1月14日(木) 15:00") && all.letters[0].mail.link == "https://example.com/s1" && all.letters[1].mail.link.contains("rfc822msgid") && all.letters[0].mail.key == boxes[1].id + "|s1", "with the text and a link", all.letters[0].mail)
     check(said == ["正在翻 4 个邮箱的邮件…"] && saved == [boxes[1].secretName + "=R2"], "says what it is doing and keeps the new sign-in", (said, saved))
     let raw = gmail.log.first { $0.hasPrefix("RAW") } ?? ""
-    check(raw.hasPrefix("RAW newer_than:180d -in:drafts {seminar") || raw.hasPrefix("RAW newer_than:181d -in:drafts {seminar"), "Gmail searches by itself, in any language", raw)
+    let days = 180 + Int(Date().timeIntervalSince(at) / 86400) // Gmail 从真的今天往回数，这里的“现在”是定死的
+    check((days - 1...days + 1).contains { raw.hasPrefix("RAW newer_than:\($0)d -in:drafts {seminar") }, "Gmail searches by itself, in any language", raw)
     check(gmail.log.contains { $0.hasSuffix("EXAMINE \"[Gmail]/&YkBnCZCuTvY-\"") } && !(gmail.log + qq.log).contains { $0.contains("SELECT") || $0.contains("STORE") || $0.contains(" BODY[") }, "all mail, and nothing is marked as read", gmail.log)
     check(outlook.log.contains { $0.hasPrefix("/me/messages?$search=\"seminar OR ") } && !outlook.log.contains { $0.contains("$filter") && $0.contains("$search") }, "the search as Microsoft wants it", outlook.log)
 

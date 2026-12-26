@@ -48,6 +48,7 @@ func languageTests() {
         check(EventKind.of(zh) == EventKind.of(en) || zh.hasPrefix("新日程") || zh == "开会", "language: the same kind", (zh, EventKind.of(zh), EventKind.of(en)))
     }
     for t in ["和 Tom 吃饭", "住院", "Fly fishing", "Stay calm", "Class reunion", "论文：第二章", "Dentist"] where t != "Dentist" { check(EventNames.shown(t) == t && EventNames.canonical(t) == t, "language: your own names stay", (t, EventNames.shown(t), EventNames.canonical(t))) }
+    for t in EventNames.tags.sorted() { let zh = EventNames.canonical(t), k = EventKind.of(zh); check(k.icon != nil && k == EventKind.of(t), "language: \(t) and \(zh) have the same icon", (k, EventKind.of(t))) }
     let q = EventKind.parts("Due: Term paper"); check(q.tag == "Due" && q.name == "Term paper" && EventKind.parts("Note: x").tag == nil, "language: tag and name", q)
     check(Airport.all.allSatisfy { Places.names[$0.code] != nil } && Places.names.count == Airport.all.count, "language: every airport has an English name", Airport.all.filter { Places.names[$0.code] == nil }.map(\.code))
     check(Airport.all.first { $0.code == "SIN" }?.full == "Singapore Changi Airport", "language: airport", Airport.all.first { $0.code == "SIN" }?.full as Any)

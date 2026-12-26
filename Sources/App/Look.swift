@@ -43,6 +43,9 @@ struct Look {
 
     init(_ title: String, _ calendar: Color) {
         let k = Self.kinds[title] ?? EventKind.of(title); Self.kinds[title] = k
+        self.init(k, calendar)
+    }
+    init(_ k: EventKind, _ calendar: Color) {
         icon = k.icon
         if Ink.theme == .xmas, let t = Self.candy[k.tone] { (fill, ink, hex) = t; return }
         /// 浅色和深色都用这一种
@@ -93,6 +96,30 @@ extension CalEvent {
     }
 }
 
+/// 一类日程的图标。很宽的（三个人、手柄）可以限定最宽多少，免得挤到边上
+struct Glyph: View {
+    let name: String, size: CGFloat, font: CGFloat
+    init(_ name: String, _ size: CGFloat, widest: CGFloat = .infinity) { self.name = name; self.size = size; font = min(size, widest / Self.width(name)) }
+    /// 字号是 1 时有多宽
+    private static var widths: [String: CGFloat] = [:]
+    private static func width(_ n: String) -> CGFloat {
+        if let w = widths[n] { return w }
+        let w = max(0.1, (NSImage(systemSymbolName: n, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 40, weight: .semibold))?.size.width ?? 40) / 40); widths[n] = w; return w
+    }
+    var body: some View { if name == EventKind.hospital { Hospital().frame(width: size * 1.16, height: size * 1.08) } else { Image(systemName: name).font(font, .semibold) } }
+}
+
+/// 医院：中间高、两边矮的楼，楼上一个十字，下面有门和窗。系统的图标里没有
+struct Hospital: Shape {
+    /// 画在边长 1 的格子里，用的时候再放大
+    private static let unit: Path = {
+        func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ round: CGFloat = 0) -> Path { Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: round) }
+        let holes = [box(0.44, 0.1, 0.12, 0.38), box(0.31, 0.23, 0.38, 0.12), box(0.42, 0.7, 0.16, 0.3), box(0.07, 0.56, 0.1, 0.13), box(0.83, 0.56, 0.1, 0.13)]
+        return holes.reduce(box(0.22, 0, 0.56, 1, 0.09).union(box(0, 0.42, 1, 0.58, 0.09))) { $0.subtracting($1) }
+    }()
+    func path(in r: CGRect) -> Path { Self.unit.applying(CGAffineTransform(translationX: r.minX, y: r.minY).scaledBy(x: r.width, y: r.height)) }
+}
+
 /// 列表里的小图标：圆角方块，颜色和日历上的色块一样。分不出类的只画一个圆点；公共假期是“休”或“班”
 struct Badge: View {
     let look: Look, size: CGFloat
@@ -110,7 +137,7 @@ struct Badge: View {
                 .background { r.fill(work ? Ink.fill : Rest.tint); r.strokeBorder(work ? Ink.faint.opacity(0.5) : Rest.line, lineWidth: 1) }
         } else if let i = soft ? "star.fill" : look.icon {
             RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(look.color.opacity(soft ? 0.3 : 1)).frame(width: size, height: size)
-                .overlay { Image(systemName: i).font(size * (i == "person.3.fill" ? 0.36 : 0.5), .semibold).foregroundStyle(soft ? skin.soft : AnyShapeStyle(look.text)) }
+                .overlay { Glyph(i, size * 0.5, widest: size * 0.72).foregroundStyle(soft ? skin.soft : AnyShapeStyle(look.text)) }
         } else { Circle().fill(look.color).frame(width: size * 0.5, height: size * 0.5).frame(width: size, height: size) }
     }
 }

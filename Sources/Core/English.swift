@@ -604,6 +604,7 @@ enum English {
     我可以加日程、改时间、删掉，也能查哪天有什么安排。比如“明天下午三点开会”“把周五的面试改到四点”“下周有什么安排”，或者直接贴一张截图。 ⇒ I can add events, change times, delete them, and tell you what's on a given day. For example, “Meeting tomorrow at 3pm”, “Move Friday's interview to 4pm”, “What's on next week?”, or paste a screenshot.
     你好。%1 ⇒ Hello. %1
     不客气。 ⇒ You're welcome.
+    颜色和图标是看名字自动给的，不用设置：看病是绿色和医院，坐飞机是蓝色和飞机，取快递、理发这些也各有图标。没有图标的，把名字写具体些再试试。整个日历的颜色在“外观”里改。 ⇒ Colors and icons come from the title, so there is nothing to set: medical visits are green with a hospital, flights are blue with a plane, and parcels, haircuts and so on have icons of their own. If an event has none, try a more specific title. The colors of the whole calendar are under “Appearance”.
     现在不能查邮件：设置的“AI 助手”里关掉了。 ⇒ I can't look at your mail now: it is turned off in Settings under “Assistant”.
     还没有连接邮箱。在“管理邮箱”里添加以后，就能替你查邮件了。 ⇒ No mailbox connected yet. Add one in “Manage mailboxes”, and I can look things up in your mail.
     可以查 %1 里的邮件。要找什么？比如“查一下邮件里面试的时间”。 ⇒ I can look through the mail in %1. What are you looking for? For example “Find the interview time in my mail”.

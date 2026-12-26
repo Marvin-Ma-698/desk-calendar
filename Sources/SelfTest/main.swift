@@ -22,6 +22,9 @@ if CommandLine.arguments.contains("--files") { await fileTrial(); exit(0) }
 if CommandLine.arguments.contains("--ai") { await aiTrial(); exit(0) }
 if CommandLine.arguments.contains("--memory") { memoryTrial(); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--say") { sayTrial(Array(CommandLine.arguments.dropFirst(i + 1))); exit(0) }
+if let i = CommandLine.arguments.firstIndex(of: "--kinds"), i + 1 < CommandLine.arguments.count { // 文件里每行一个标题，看各认成哪一类
+    for t in (try! String(contentsOfFile: CommandLine.arguments[i + 1], encoding: .utf8)).split(separator: "\n") { let k = EventKind.of(String(t)); print(t, k.tone.rawValue, k.icon ?? "-", separator: "\t") }; exit(0)
+}
 if let i = CommandLine.arguments.firstIndex(of: "--chat") { await chatTrial(i + 1 < CommandLine.arguments.count ? CommandLine.arguments[i + 1] : nil); exit(0) }
 if let i = CommandLine.arguments.firstIndex(of: "--mail") { await mailTrial(Array(CommandLine.arguments.dropFirst(i + 1))); exit(0) }
 if CommandLine.arguments.contains("--kept") { await keptTrial(); exit(0) }

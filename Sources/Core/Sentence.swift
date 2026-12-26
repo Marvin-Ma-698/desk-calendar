@@ -148,7 +148,7 @@ extension Chat {
             let g = groups[i], a = said(i), b = said(i + 1)
             var same = !(have.day && g.day) && !(have.time && g.time) // “周五高铁上午10点到南京”：各说了一半
             // “1月5日组会下午3点体检”：两边都认得出是一件事
-            if same, !before, !g.day, !a.isEmpty, !b.isEmpty, !Self.has(Self.online, b) { let x = EventKind.of(a).tone, y = EventKind.of(b).tone; same = x == .plain || y == .plain || x == y }
+            if same, !before, !g.day, !a.isEmpty, !b.isEmpty, !Self.has(Self.online, b), Self.spot(b) == nil { let x = EventKind.of(a).tone, y = EventKind.of(b).tone; same = x == .plain || y == .plain || x == y }
             if same { have = (have.day || g.day, have.time || g.time); continue }
             let cut = before ? NSMaxRange(groups[i - 1].range) : g.range.location
             // 记号跟着后面的日期

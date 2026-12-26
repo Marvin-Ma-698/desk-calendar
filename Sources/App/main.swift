@@ -324,6 +324,9 @@ if let i = args.firstIndex(of: "--uitest") {
     Task { @MainActor in exit(await uiTest(part)) }
     app.run()
 }
+#else
+// 正式版没有这些检查。不拦住的话，会真的再打开一份日历
+if args.contains(where: ["--uitest", "--snapshot", "--bench", "--peek", "--nap"].contains) { print("only in the debug build"); exit(2) }
 #endif
 if let i = args.firstIndex(of: "--connect-mail"), i + 1 < args.count {
     app.setActivationPolicy(.prohibited)
